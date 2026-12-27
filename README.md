@@ -18,10 +18,20 @@ Daymark is an open-source habit tracker with a daily checklist, a weekly check-i
 
 To publish from a GitHub fork, enable Pages under **Settings → Pages**, select **Deploy from a branch**, and choose `main` and `/docs`.
 
-Daymark stores habit records and goals in this browser using IndexedDB. It has zero remote runtime dependencies and no app analytics. Clearing browser data can erase the workspace. Use backups for recovery and device transfers.
+## Run with private sync
+
+The GitHub Pages build and static ZIP run in device-only mode. To use one account on different devices, run the Daymark sync server, then open that server’s URL on each device and sign in. The web app and API are served from the same URL.
+
+- **Try locally:** run `node server/http.mjs` with Node.js 24, then open [localhost:4173](http://localhost:4173/#settings) and select **Create account**. The server uses `data/daymark.sqlite` by default.
+- **Host it:** deploy the included Dockerfile to a single-instance container host with HTTPS. Mount persistent storage at `/app/data`, point `DAYMARK_ORIGIN` at the exact public HTTPS origin, and route port `4173` through the host’s TLS proxy. Set `DAYMARK_PROXY=1` only behind a trusted proxy that sets the rightmost `X-Forwarded-For` address. Back up the database routinely. Set `DAYMARK_REGISTRATION=closed` if you want to close sign-ups after creating accounts.
+- **Move an existing workspace:** export a backup from GitHub Pages, then restore it while signed in on your sync server. When creating an account on the same Daymark server, you can also choose to copy that browser’s existing workspace.
+- **Phone and tablet:** open the server URL in Safari on iPhone/iPad or in your Android browser and add Daymark to the home screen. Sign in from the installed app. Entries made offline sync once the app is open and online again.
+- **Watches:** use **Settings → Pair watch** with the [watch clients](watch/README.md). **Open quick log** provides a compact browser view.
+
+Daymark uses IndexedDB for the local workspace and queues account edits until the server confirms them. A sync server operator controls the database. Accounts currently use usernames and passwords, with no email recovery workflow. Save your sign-in details and keep a JSON backup.
 
 ## Develop
 
-Serve `docs/` with a static file server. The app uses JavaScript modules and its offline cache needs localhost or HTTPS. Run the tests with `node --test`. When changing files that the offline cache includes, update the version in `docs/sw.js`.
+Serve `docs/` with a static file server or use the Node server above. The app uses JavaScript modules and its offline cache needs localhost or HTTPS. Run the tests with `node --test`. When changing files that the offline cache includes, update the version in `docs/sw.js`.
 
 Daymark is available under the [MIT License](LICENSE).

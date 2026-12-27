@@ -1,9 +1,11 @@
 import {
-  canLog, changeSchedule, dateKey, emptyState, EVERY_DAY, KINDS, readBackup,
+  canLog, dateKey, emptyState, EVERY_DAY, KINDS, readBackup,
   dayEntry, metrics, sampleState, scheduleAt, shift, WEEKDAYS,
 } from "./model.mjs";
 import { openStore, transact } from "./storage.mjs";
-import { escape, goalsView, header, icon, navigation, settingsView, sidebar, todayView, views, weekView } from "./view.mjs";
+import { applyCommand } from "./commands.mjs";
+import { acceptSync, accountTransaction, activeAccount, api, cachedAccount, nextBatch, projectAccount, rememberAccount } from "./sync.mjs";
+import { escape, goalsView, header, icon, navigation, quickView, settingsView, sidebar, todayView, views, weekView } from "./view.mjs";
 
 const nav = document.querySelector("#nav");
 const main = document.querySelector("#main");
@@ -18,6 +20,12 @@ let selectedDay = null;
 let taskDraft = "";
 let state;
 let database;
+let account;
+let service = "checking";
+let registration = true;
+let syncText = "";
+let flight;
+let signingOut = false;
 let channel;
 let offset = 0;
 let statusTimer;
@@ -43,15 +51,17 @@ function render(keepFocus = false) {
   const target = document.activeElement;
   const view = route();
   today = dateKey();
+  document.body.dataset.view = view;
   document.title = `${views[view]} · Daymark`;
   nav.innerHTML = navigation(view);
-  footer.innerHTML = sidebar(state.demo);
+  footer.innerHTML = sidebar(state.demo, account);
   pageHeader.innerHTML = header(view, today, state.demo, selectedDay ?? today);
   const pages = {
     today: () => todayView(state, selectedDay ?? today),
+    quick: () => quickView(state, today),
     week: () => weekView(state, today, offset),
     goals: () => goalsView(state),
-    settings: () => settingsView(state.demo),
+    settings: () => settingsView(state.demo, { account, service, registration, syncText }),
   };
   content.innerHTML = pages[view]();
   const taskInput = document.querySelector("#add-task input");
@@ -72,8 +82,32 @@ function notice(message, persistent = false) {
 
 async function update(change, message = "") {
   try {
-    if (!database) throw new Error("Storage unavailable");
-    state = await transact(database, change);
+    if (!database || signingOut) throw new Error("Storage unavailable");
+    const active = account;
+    const commandFor = (workspace) => typeof change === "function" ? change(workspace) : change;
+    if (active) {
+      const result = await accountTransaction(database, active.id, (record) => {
+        const command = commandFor(projectAccount(record));
+        if (command) {
+          applyCommand(projectAccount(record), command);
+          const edit = { id: crypto.randomUUID(), command };
+          if (!nextBatch([edit]).length) throw new Error("Edit is too large to sync");
+          record.batch.push(edit);
+        }
+        return record;
+      });
+      if (account?.id === active.id) {
+        state = projectAccount(result);
+        syncText = "Saved here · waiting to sync";
+        void syncAccount();
+      }
+    } else {
+      const result = await transact(database, (workspace) => {
+        const command = commandFor(workspace);
+        return command ? applyCommand(workspace, command) : workspace;
+      });
+      if (!account) state = result;
+    }
     channel?.postMessage("refresh");
     render(true);
     if (message) notice(message);
@@ -134,18 +168,8 @@ function editHabit(id) {
       showError(name ? "Choose at least one day." : "Enter a habit name.");
       return false;
     }
-    const day = dateKey();
-    return update((current) => {
-      const goalId = current.goals.find((goal) => goal.id === data.get("goalId"))?.id ?? "";
-      const values = { name, kind: data.get("kind"), goalId };
-      if (habit) {
-        current.habits = current.habits.map((item) => item.id === id ?
-          { ...item, ...values, schedule: changeSchedule(item, day, daysSelected) } : item);
-      } else {
-        current.habits.push({ ...values, id: uuid(), schedule: [{ from: day, days: daysSelected }], logs: [] });
-      }
-      return current;
-    }, habit ? "Habit updated." : "Habit added.");
+    return update({ type: "habit-save", id: id ?? uuid(), day: dateKey(), name, kind: data.get("kind"),
+      goalId: data.get("goalId"), days: daysSelected, create: !habit }, habit ? "Habit updated." : "Habit added.");
   });
 }
 
@@ -167,30 +191,23 @@ function editGoal(id) {
     const name = data.get("name").trim();
     if (!name) { showError("Enter a goal name."); return false; }
     const values = { name, current: Number(data.get("current")), target: Number(data.get("target")), unit: data.get("unit").trim() };
-    return update((current) => {
-      if (goal) current.goals = current.goals.map((item) => item.id === id ? { ...item, ...values } : item);
-      else current.goals.push({ ...values, id: uuid() });
-      return current;
-    }, goal ? "Goal updated." : "Goal added.");
+    return update({ type: "goal-save", id: id ?? uuid(), create: !goal, ...values }, goal ? "Goal updated." : "Goal added.");
   });
 }
 
 function deleteItem(type, id) {
   if (type === "habit") {
     confirmChange("Delete habit?", "This deletes the habit and its check-in history.", "Delete habit", () =>
-      update((current) => ({ ...current, habits: current.habits.filter((item) => item.id !== id) }), "Habit deleted."));
+      update({ type: "habit-remove", id }, "Habit deleted."));
   } else {
     confirmChange("Delete goal?", "Your linked habits will stay in your workspace.", "Delete goal", () =>
-      update((current) => ({
-        ...current, goals: current.goals.filter((item) => item.id !== id),
-        habits: current.habits.map((habit) => habit.goalId === id ? { ...habit, goalId: "" } : habit),
-      }), "Goal deleted."));
+      update({ type: "goal-remove", id }, "Goal deleted."));
   }
 }
 
 async function exportBackup() {
   try {
-    const current = database ? await transact(database) : state;
+    const current = state;
     const file = new Blob([JSON.stringify(current, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(file);
     const link = document.createElement("a");
@@ -208,12 +225,14 @@ async function importBackup(input) {
   const file = input.files[0];
   input.value = "";
   if (!file) return;
-  if (file.size > 8_000_000) { notice("Choose a Daymark backup smaller than 8 MB."); return; }
+    if (file.size > 8_000_000) { notice("Choose a Daymark backup smaller than 8 MB."); return; }
   try {
     const backup = readBackup(JSON.parse(await file.text()));
     if (!backup) throw new Error("Invalid backup");
-    confirmChange("Restore backup?", "This replaces your current workspace with the contents of the backup.",
-      "Restore", () => update(() => backup, "Backup restored."));
+    confirmChange("Restore backup?", account
+      ? "This replaces your synced workspace across your devices with the contents of the backup."
+      : "This replaces your current workspace with the contents of the backup.",
+      "Restore", () => update({ type: "workspace-restore", data: backup }, "Backup restored."));
   } catch {
     notice("That file isn’t a valid Daymark backup.");
   }
@@ -225,21 +244,9 @@ function changeDay(day) {
   render(true);
 }
 
-async function updateJournal(key, change) {
-  return update((current) => {
-    current.journal ??= {};
-    const entry = dayEntry(current, key);
-    change(entry);
-    current.journal[key] = entry;
-    return current;
-  });
-}
-
 async function adjustMetric(id, direction) {
-  const {step, limit} = metrics[id];
-  const saved = await updateJournal(selectedDay ?? today, (entry) => {
-    entry[id] = Math.max(0, Math.min(limit, entry[id] + direction * step));
-  });
+  const saved = await update({ type: "metric-edit", id, day: selectedDay ?? today, relative: true,
+    amount: direction * metrics[id].step });
   if (saved) document.querySelector(`.metric.${id}`)?.classList.add("changed");
 }
 
@@ -247,7 +254,7 @@ function editMetric(id) {
   const {label, unit, limit, step} = metrics[id];
   const key = selectedDay ?? today;
   showDialog(`Log ${label.toLowerCase()}`, `<label class="field">${unit}<input name="amount" type="number" min="0" max="${limit}" step="${step}" required autofocus value="${dayEntry(state, key)[id]}"></label>${dialogButtons("Save")}`,
-    (data) => updateJournal(key, (entry) => { entry[id] = Number(data.get("amount")); }));
+    (data) => update({ type: "metric-edit", id, day: key, amount: Number(data.get("amount")) }));
 }
 
 document.addEventListener("input", (event) => {
@@ -261,7 +268,7 @@ document.addEventListener("submit", async (event) => {
   if (!text) return;
   const key = selectedDay ?? today;
   taskDraft = "";
-  const saved = await updateJournal(key, (entry) => entry.tasks.push({id: uuid(), text, done: false}));
+  const saved = await update({ type: "task-add", id: uuid(), day: key, text });
   if (!saved) taskDraft = text;
   document.querySelector("#add-task input")?.focus();
 });
@@ -283,12 +290,21 @@ document.addEventListener("click", (event) => {
     "metric-up": () => adjustMetric(id, 1),
     "metric-down": () => adjustMetric(id, -1),
     "metric-edit": () => editMetric(id),
-    "task-toggle": () => updateJournal(selectedDay ?? today, (entry) => {
-      const task = entry.tasks.find((item) => item.id === id);
-      if (task) task.done = !task.done;
+    "quick-water": () => update({ type: "metric-edit", id: "water", day: today, amount: 1, relative: true }),
+    "task-toggle": () => update((current) => {
+      const day = selectedDay ?? today;
+      const task = dayEntry(current, day).tasks.find((item) => item.id === id);
+      return task && { type: "task-done", id, day, done: !task.done };
     }),
-    "task-remove": () => updateJournal(selectedDay ?? today, (entry) => {
-      entry.tasks = entry.tasks.filter((task) => task.id !== id);
+    "task-remove": () => update({ type: "task-remove", id, day: selectedDay ?? today }),
+    "sign-up": () => accountDialog(true),
+    "sign-in": () => accountDialog(false),
+    "sign-out": signOut,
+    "sync-now": () => syncAccount(),
+    "pair-watch": () => watchCode(),
+    "unpair-watches": () => confirmChange("Disconnect watches?", "This disconnects every watch paired to your account.", "Disconnect", async () => {
+      try { await api("unpair", { account: account?.id }); notice("Watches disconnected."); return true; }
+      catch (error) { showError(error.message); return false; }
     }),
     "edit-habit": () => editHabit(id),
     "edit-goal": () => editGoal(id),
@@ -299,12 +315,11 @@ document.addEventListener("click", (event) => {
     toggle: () => update((current) => {
       const habit = current.habits.find((item) => item.id === id);
       if (habit && canLog(habit, key, dateKey())) {
-        habit.logs = habit.logs.includes(key) ? habit.logs.filter((log) => log !== key) : [...habit.logs, key];
+        return { type: "habit-check", id, day: key, done: !habit.logs.includes(key) };
       }
-      return current;
     }),
     fresh: () => confirmChange("Start fresh?", "This clears the sample workspace and any edits you made in it.",
-      "Start fresh", () => update(() => emptyState(), "Your workspace is ready.")),
+      "Start fresh", () => update({ type: "workspace-restore", data: emptyState() }, "Your workspace is ready.")),
     export: exportBackup,
     import: () => document.querySelector("#backup-input").click(),
     close: () => editor.close(),
@@ -338,15 +353,146 @@ window.addEventListener("hashchange", () => {
 
 async function refresh() {
   if (database) {
-    try { state = await transact(database); }
+    const active = account;
+    try {
+      const next = active ? projectAccount(await accountTransaction(database, active.id)) : await transact(database);
+      if (active !== account) return;
+      state = next;
+    }
     catch { return; }
   }
   render(true);
 }
 
+async function useAccount(active) {
+  account = active;
+  syncText = account ? "Connecting…" : "";
+  await refresh();
+}
+
+async function discoverSync() {
+  if (!database) return;
+  try {
+    const status = await api("status");
+    if (status.version !== 1) throw new Error("Unknown sync service");
+    service = "available";
+    registration = status.registration;
+    if (status.account) {
+      if (account?.id !== status.account.id) {
+        rememberAccount(status.account);
+        await useAccount(status.account);
+      }
+      await syncAccount();
+    } else if (account) {
+      syncText = "Sign in again to send your saved edits";
+    }
+  } catch (error) {
+    service = error.status === 404 ? "static" : "offline";
+    if (account) syncText = "Offline · edits stay on this device";
+  }
+  render(true);
+}
+
+function syncAccount() {
+  const active = account;
+  if (!active || !database) return Promise.resolve(false);
+  if (flight) return flight.then(() => false);
+  flight = (async () => {
+    try {
+      while (account?.id === active.id) {
+        const record = await accountTransaction(database, active.id);
+        const batch = nextBatch(record.batch);
+        const response = await api("sync", { account: active.id, batch });
+        const next = await accountTransaction(database, active.id, (current) => acceptSync(current, response, batch));
+        if (account?.id !== active.id) return false;
+        const wasChanged = record.revision !== next.revision || batch.length > 0;
+        state = projectAccount(next);
+        const nextMessage = next.batch.length ? "Syncing saved edits…" : "Synced";
+        if (wasChanged) channel?.postMessage("refresh");
+        if (wasChanged || syncText !== nextMessage) {
+          syncText = nextMessage;
+          render(true);
+        }
+        if (!next.batch.length) return true;
+      }
+    } catch (error) {
+      if (account?.id === active.id) {
+        const message = error.status === 401 || error.status === 409
+          ? "Sign in again to send your saved edits"
+          : error.status ? "Sync paused · edits stay on this device" : "Offline · edits stay on this device";
+        if (syncText !== message) {
+          syncText = message;
+          render(true);
+        }
+      }
+    }
+    return false;
+  })().finally(() => { flight = undefined; });
+  return flight;
+}
+
+function accountDialog(create) {
+  const label = create ? "Create account" : "Sign in";
+  showDialog(label, `
+    <label class="field">Username<input name="username" autocomplete="username" autocapitalize="none" maxlength="32" required autofocus></label>
+    <label class="field">Password<input type="password" name="password" autocomplete="${create ? "new-password" : "current-password"}" minlength="12" maxlength="128" required></label>
+    ${create ? '<label><input type="checkbox" name="copy"> Copy this device’s current workspace</label>' : ""}
+    ${dialogButtons(label)}`, async (data) => {
+    try {
+      const result = await api(create ? "register" : "login", {
+        username: data.get("username"), password: data.get("password"),
+        workspace: data.has("copy") ? state : undefined,
+      });
+      rememberAccount(result.account);
+      await useAccount(result.account);
+      await syncAccount();
+      return true;
+    } catch (error) {
+      showError(error.message);
+      return false;
+    }
+  });
+}
+
+async function signOut() {
+  if (!account || signingOut) return;
+  const active = account;
+  signingOut = true;
+  try {
+    if (flight) await flight;
+    const record = await accountTransaction(database, active.id);
+    if (record.batch.length && !(await syncAccount())) {
+      notice("Connect and finish syncing before signing out, or export a backup.");
+      return;
+    }
+    await api("logout", { account: active.id });
+    if (cachedAccount()?.id === active.id) rememberAccount(null);
+    await accountTransaction(database, active.id, (current) => current.batch.length ? current : null);
+    if (account?.id === active.id) await useAccount(null);
+    notice("Signed out on this device.");
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    signingOut = false;
+  }
+}
+
+async function watchCode() {
+  try {
+    const { code } = await api("pair", { account: account?.id });
+    const formatted = code.slice(0, 5) + "-" + code.slice(5);
+    showDialog("Pair a watch", `<p>Enter this server address and code in Daymark on your watch. The code works once and expires in 10 minutes.</p>
+      <p><strong>${escape(location.origin)}</strong></p>
+      <p class="pair-code"><strong>${escape(formatted)}</strong></p>
+      <div class="dialog-actions"><button class="button primary" type="button" data-action="close">Done</button></div>`,
+      () => false);
+  } catch (error) { notice(error.message); }
+}
+
 try {
   database = await openStore();
-  state = await transact(database);
+  account = cachedAccount();
+  state = account ? projectAccount(await accountTransaction(database, account.id)) : await transact(database);
   if ("BroadcastChannel" in window) {
     channel = new BroadcastChannel(database.name);
     channel.onmessage = refresh;
@@ -359,11 +505,22 @@ try {
 
 render();
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refresh();
+  if (!document.hidden) {
+    void refresh();
+    if (account) void syncAccount();
+  }
 });
 window.setInterval(() => {
   if (dateKey() !== today) refresh();
 }, 30000);
+window.setInterval(() => {
+  if (account && !document.hidden && navigator.onLine) void syncAccount();
+}, 8000);
+window.addEventListener("online", discoverSync);
+window.addEventListener("storage", (event) => {
+  if (event.key === activeAccount) void useAccount(cachedAccount()).then(discoverSync);
+});
+void discoverSync();
 
 if ("serviceWorker" in navigator && isSecureContext) {
   navigator.serviceWorker.register("./sw.js").catch((error) => {

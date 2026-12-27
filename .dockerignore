@@ -1,0 +1,6 @@
+**
+!docs/
+!docs/**
+!server/
+!server/**
+!Dockerfile

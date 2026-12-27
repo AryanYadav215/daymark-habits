@@ -23,7 +23,8 @@ const shapes = {
   right: '<path d="m9.5 6 6 6-6 6"/>',
 };
 
-export const views = { today: "Today", week: "This week", goals: "Goals", settings: "Settings" };
+const mainViews = { today: "Today", week: "This week", goals: "Goals", settings: "Settings" };
+export const views = { ...mainViews, quick: "Quick log" };
 export const sourceUrl = "https://github.com/AryanYadav215/daymark-habits";
 
 export function icon(name) {
@@ -34,20 +35,20 @@ const replacements = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'
 export const escape = (value) => String(value).replace(/[&<>"']/g, (character) => replacements[character]);
 
 export function navigation(view) {
-  return Object.entries(views).map(([key, label]) => `
+  return Object.entries(mainViews).map(([key, label]) => `
     <a class="nav-link" href="#${key}" ${key === view ? 'aria-current="page"' : ""}>
       ${icon(key)} <span>${label}</span>
     </a>`).join("");
 }
 
-export function sidebar(demo) {
+export function sidebar(demo, account) {
   return `
-    <div class="local-note">${icon("shield")} ${demo ? "Sample workspace" : "Saved on this browser"}</div>
+    <div class="local-note">${icon("shield")} ${account ? escape(account.username) : demo ? "Sample workspace" : "Saved on this browser"}</div>
     <a class="source-link" href="${sourceUrl}" title="Source on GitHub" aria-label="Source on GitHub">${icon("external")}</a>`;
 }
 
 export function header(view, today, demo, day = today) {
-  const action = view === "settings" ? "" : view === "goals" ? "goal" : "habit";
+  const action = view === "settings" || view === "quick" ? "" : view === "goals" ? "goal" : "habit";
   return `
     <div><h1>${view === "today" ? "Daily overview" : views[view]}</h1></div>
     <div class="header-actions">
@@ -159,6 +160,18 @@ function planner(entry) {
     </section>`;
 }
 
+export function quickView(state, day) {
+  const { due, done, total } = dayProgress(state.habits, day);
+  return `<section class="panel quick-card">
+    <div class="panel-head"><div><h2>${formatDay(day)}</h2><p>${done} / ${total} done</p></div><a class="text-button" href="#settings">Settings</a></div>
+    <button class="button primary quick-water" data-action="quick-water">${icon("drop")} +1 water · ${dayEntry(state, day).water}</button>
+    <div class="habit-list">
+      ${due.map((habit) => `<div class="quick-habit"><span>${escape(habit.name)}</span>${checkButton(habit, day, day)}</div>`).join("")}
+      ${due.length ? "" : '<p class="empty">No habits scheduled today.</p>'}
+    </div>
+  </section>`;
+}
+
 export function todayView(state, today) {
   const { habits, goals } = state;
   const { due, done, total, percent } = dayProgress(habits, today);
@@ -221,11 +234,30 @@ export function weekView({ habits }, today, offset) {
 
 export const goalsView = (state) => goalSection(state, true);
 
-export function settingsView(demo) {
+export function settingsView(demo, { account, service, registration, syncText }) {
   return `<section class="panel settings" aria-labelledby="settings-title">
     <div class="panel-head"><h2 id="settings-title">Your workspace</h2></div>
+    <div class="settings-block"><h3>Sync across devices</h3>
+      ${account ? `<p><strong>${escape(account.username)}</strong> · ${escape(syncText)}</p>
+        <div class="row-actions">
+          <button class="button ghost" data-action="sync-now">Sync now</button>
+          <button class="button ghost" data-action="sign-in">Sign in again</button>
+          <button class="button ghost" data-action="sign-out">Sign out</button>
+        </div>` : service === "available" ? `<p>Use the same account on your phone, tablet, computer, or watch.</p>
+        <div class="row-actions">
+          ${registration ? '<button class="button primary" data-action="sign-up">Create account</button>' : ""}
+          <button class="button ghost" data-action="sign-in">Sign in</button>
+        </div>` : `<p>${service === "checking" ? "Checking availability…" : service === "static" ? "Cloud accounts are available on a Daymark sync server." : "Connect to your sync server to sign in."}</p>`}
+    </div>
+    <div class="settings-block"><h3>Quick logging</h3>
+      <p>Check off habits and log water from a smaller screen.</p>
+      <div class="row-actions">
+        <a class="button ghost" href="#quick">Open quick log</a>
+        ${account ? '<button class="button ghost" data-action="pair-watch">Pair watch</button><button class="button ghost" data-action="unpair-watches">Disconnect watches</button>' : ""}
+      </div>
+    </div>
     <div class="settings-block"><h3>Backup and restore</h3>
-      <p>Daymark saves your data in this browser. Keep a backup to restore it later or move it to a different browser or device.</p>
+      <p>Download a copy of your workspace or restore it from a previous export.</p>
       <div class="row-actions">
         <button class="button ghost" data-action="export">Export backup</button>
         <button class="button ghost" data-action="import">Restore backup</button>
