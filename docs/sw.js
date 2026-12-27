@@ -1,14 +1,14 @@
 const prefix = `daymark:${self.registration.scope}:`;
-const cacheName = `${prefix}v3`;
+const cacheName = `${prefix}v4`;
 const shell = new URL("./index.html", self.registration.scope).href;
 const paths = ["./index.html", "./manifest.webmanifest", "./assets/styles.css", "./assets/app.mjs",
   "./assets/model.mjs", "./assets/storage.mjs", "./assets/view.mjs", "./assets/mark.svg",
-  "./assets/icon-192.png", "./assets/icon-512.png"];
+  "./assets/icon-192.png", "./assets/icon-512.png", "./assets/dusk.png", "./assets/dashboard.css"];
 const assets = new Set(paths.map((path) => new URL(path, self.registration.scope).href));
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(cacheName).then((cache) =>
-    cache.addAll([...assets].map((url) => new Request(url, { cache: "reload" })))));
+    cache.addAll([...assets].map((url) => new Request(url, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {

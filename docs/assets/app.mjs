@@ -1,6 +1,6 @@
 import {
   canLog, changeSchedule, dateKey, emptyState, EVERY_DAY, KINDS, readBackup,
-  sampleState, scheduleAt, WEEKDAYS,
+  dayEntry, metrics, sampleState, scheduleAt, shift, WEEKDAYS,
 } from "./model.mjs";
 import { openStore, transact } from "./storage.mjs";
 import { escape, goalsView, header, icon, navigation, settingsView, sidebar, todayView, views, weekView } from "./view.mjs";
@@ -14,6 +14,8 @@ const status = document.querySelector("#status");
 const footer = document.querySelector("#sidebar-footer");
 
 let today = dateKey();
+let selectedDay = null;
+let taskDraft = "";
 let state;
 let database;
 let channel;
@@ -44,14 +46,20 @@ function render(keepFocus = false) {
   document.title = `${views[view]} · Daymark`;
   nav.innerHTML = navigation(view);
   footer.innerHTML = sidebar(state.demo);
-  pageHeader.innerHTML = header(view, today, state.demo);
+  pageHeader.innerHTML = header(view, today, state.demo, selectedDay ?? today);
   const pages = {
-    today: () => todayView(state, today),
+    today: () => todayView(state, selectedDay ?? today),
     week: () => weekView(state, today, offset),
     goals: () => goalsView(state),
     settings: () => settingsView(state.demo),
   };
   content.innerHTML = pages[view]();
+  const taskInput = document.querySelector("#add-task input");
+  if (taskInput) taskInput.value = taskDraft;
+  if (keepFocus && target?.name === "task" && taskInput) {
+    taskInput.focus({preventScroll: true});
+    return;
+  }
   if (keepFocus && target !== document.body && !editor.open) focusAction(target);
 }
 
@@ -211,6 +219,53 @@ async function importBackup(input) {
   }
 }
 
+function changeDay(day) {
+  taskDraft = "";
+  selectedDay = day === today ? null : day;
+  render(true);
+}
+
+async function updateJournal(key, change) {
+  return update((current) => {
+    current.journal ??= {};
+    const entry = dayEntry(current, key);
+    change(entry);
+    current.journal[key] = entry;
+    return current;
+  });
+}
+
+async function adjustMetric(id, direction) {
+  const {step, limit} = metrics[id];
+  const saved = await updateJournal(selectedDay ?? today, (entry) => {
+    entry[id] = Math.max(0, Math.min(limit, entry[id] + direction * step));
+  });
+  if (saved) document.querySelector(`.metric.${id}`)?.classList.add("changed");
+}
+
+function editMetric(id) {
+  const {label, unit, limit, step} = metrics[id];
+  const key = selectedDay ?? today;
+  showDialog(`Log ${label.toLowerCase()}`, `<label class="field">${unit}<input name="amount" type="number" min="0" max="${limit}" step="${step}" required autofocus value="${dayEntry(state, key)[id]}"></label>${dialogButtons("Save")}`,
+    (data) => updateJournal(key, (entry) => { entry[id] = Number(data.get("amount")); }));
+}
+
+document.addEventListener("input", (event) => {
+  if (event.target.closest("#add-task")) taskDraft = event.target.value;
+});
+
+document.addEventListener("submit", async (event) => {
+  if (event.target.id !== "add-task") return;
+  event.preventDefault();
+  const text = taskDraft.trim();
+  if (!text) return;
+  const key = selectedDay ?? today;
+  taskDraft = "";
+  const saved = await updateJournal(key, (entry) => entry.tasks.push({id: uuid(), text, done: false}));
+  if (!saved) taskDraft = text;
+  document.querySelector("#add-task input")?.focus();
+});
+
 document.addEventListener("click", (event) => {
   if (event.target.closest(".skip-link")) {
     event.preventDefault();
@@ -221,6 +276,20 @@ document.addEventListener("click", (event) => {
   if (!button || button.disabled) return;
   const { action, id, key } = button.dataset;
   const actions = {
+    "inspect-day": () => changeDay(key),
+    "day-prev": () => changeDay(shift(selectedDay ?? today, -1)),
+    "day-next": () => changeDay(shift(selectedDay ?? today, 1)),
+    "day-today": () => changeDay(today),
+    "metric-up": () => adjustMetric(id, 1),
+    "metric-down": () => adjustMetric(id, -1),
+    "metric-edit": () => editMetric(id),
+    "task-toggle": () => updateJournal(selectedDay ?? today, (entry) => {
+      const task = entry.tasks.find((item) => item.id === id);
+      if (task) task.done = !task.done;
+    }),
+    "task-remove": () => updateJournal(selectedDay ?? today, (entry) => {
+      entry.tasks = entry.tasks.filter((task) => task.id !== id);
+    }),
     "edit-habit": () => editHabit(id),
     "edit-goal": () => editGoal(id),
     "delete-habit": () => deleteItem("habit", id),

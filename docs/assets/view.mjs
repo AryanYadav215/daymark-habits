@@ -1,5 +1,5 @@
 import {
-  dayProgress, formatDay, formatNumber, formatRange, isDue, KINDS, scheduleAt, scheduleLabel,
+  dayEntry, dayProgress, formatDay, formatNumber, formatRange, fromKey, isDue, KINDS, metrics, scheduleAt, scheduleLabel,
   streak, WEEKDAYS, weekOf,
 } from "./model.mjs";
 
@@ -43,14 +43,18 @@ export function navigation(view) {
 export function sidebar(demo) {
   return `
     <div class="local-note">${icon("shield")} ${demo ? "Sample workspace" : "Saved on this browser"}</div>
-    <a class="source-link" href="${sourceUrl}">Open source ${icon("external")}</a>`;
+    <a class="source-link" href="${sourceUrl}" title="Source on GitHub" aria-label="Source on GitHub">${icon("external")}</a>`;
 }
 
-export function header(view, today, demo) {
+export function header(view, today, demo, day = today) {
   const action = view === "settings" ? "" : view === "goals" ? "goal" : "habit";
   return `
-    <div><p class="eyebrow">${formatDay(today)}</p><h1>${views[view]}</h1></div>
+    <div><h1>${view === "today" ? "Daily overview" : views[view]}</h1></div>
     <div class="header-actions">
+      ${view === "today" ? `<div class="date-switch">
+        <button data-action="day-prev" aria-label="Previous day">${icon("left")}</button>
+        <button data-action="day-today" title="Return to today">${day === today ? "Today" : fromKey(day).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</button>
+        <button data-action="day-next" aria-label="Next day" ${day === today ? "disabled" : ""}>${icon("right")}</button></div>` : ""}
       ${demo ? '<a class="badge" href="#settings">Demo data</a>' : ""}
       ${action ? `<button class="button primary" data-action="edit-${action}">${icon("plus")} Add ${action}</button>` : ""}
     </div>`;
@@ -89,11 +93,11 @@ function weeklyCard(habits, today) {
       <div class="week-stat"><strong>${completed}</strong><span>check-ins this week</span></div>
       <div class="chart">${week.map((key, index) => {
         const { percent, done, total } = progress[index];
-        return `<div class="chart-day ${key === today ? "is-today" : ""}"
-          role="img" aria-label="${WEEKDAYS[index][2]}, ${key > today ? "upcoming" : `${done} of ${total} habits`}">
+        return `<button class="chart-day ${key === today ? "is-today" : ""}" data-action="inspect-day" data-key="${key}" ${key > today ? "disabled" : ""}
+          title="${formatDay(key)} · ${done}/${total}" aria-label="View ${formatDay(key)}, ${key > today ? "upcoming" : `${done} of ${total} habits`}">
           <span class="chart-track" aria-hidden="true"><span class="chart-fill" style="--value:${key > today ? 0 : percent}"></span></span>
           <span aria-hidden="true">${WEEKDAYS[index][1]}</span>
-        </div>`;
+        </button>`;
       }).join("")}</div>
     </div>
   </section>`;
@@ -131,25 +135,55 @@ function goalSection({ goals, habits }, full = false) {
   </section>`;
 }
 
+function metricCard(id, entry) {
+  const { label, unit, limit, step, target } = metrics[id];
+  const value = entry[id];
+  return `<section class="panel metric ${id}" style="--fill:${Math.min(100, value / target * 100)}%">
+    <h2>${icon({ water: "drop", sleep: "spark", reading: "book" }[id])} ${label}</h2>
+    <div class="metric-reading"><button data-action="metric-edit" data-id="${id}" title="Set exact amount" aria-label="Edit ${label.toLowerCase()} amount">${value}</button><span>/ ${target} ${unit}</span></div>
+    <div class="metric-art" aria-hidden="true"><i></i><b></b><em></em></div>
+    <div class="metric-footer"><div class="segments" aria-hidden="true"><i></i></div>
+      <button data-action="metric-down" data-id="${id}" aria-label="Decrease ${label.toLowerCase()}" ${value === 0 ? "disabled" : ""}>−</button>
+      <button data-action="metric-up" data-id="${id}" aria-label="Increase ${label.toLowerCase()}" ${value + step > limit ? "disabled" : ""}>+</button></div>
+    </section>`;
+}
+
+function planner(entry) {
+  const done = entry.tasks.filter((task) => task.done).length;
+  return `<section class="panel planner"><div class="panel-head"><h2>Daily plan</h2><small>${done} / ${entry.tasks.length} done</small></div>
+    <div class="tasks">${entry.tasks.length ? entry.tasks.map((task) => `<div class="task">
+      <button data-action="task-toggle" data-id="${task.id}" aria-pressed="${task.done}"><span>${task.done ? icon("check") : ""}</span>${escape(task.text)}</button>
+      <button class="remove-task" data-action="task-remove" data-id="${task.id}" aria-label="Remove ${escape(task.text)}">${icon("close")}</button>
+    </div>`).join("") : '<p class="empty">What would you like to get done?</p>'}</div>
+    <form id="add-task"><input name="task" required maxlength="80" aria-label="Task name" placeholder="Add a task…" autocomplete="off"><button aria-label="Add task">${icon("plus")}</button></form>
+    </section>`;
+}
+
 export function todayView(state, today) {
   const { habits, goals } = state;
   const { due, done, total, percent } = dayProgress(habits, today);
-  const remaining = total - done;
-  const message = total === 0 ? "No habits are scheduled for today."
-    : remaining ? `${remaining} ${remaining === 1 ? "habit" : "habits"} left on your list today.`
-      : "You checked off every habit on your list today.";
+  const entry = dayEntry(state, today);
+  const date = fromKey(today);
+  const year = date.getFullYear();
+  const start = Date.UTC(year, 0, 1);
+  const ordinal = (Date.UTC(year, date.getMonth(), date.getDate()) - start) / 86400000 + 1;
+  const length = (Date.UTC(year + 1, 0, 1) - start) / 86400000;
   const unscheduled = habits.filter((habit) => !due.includes(habit));
   return `
-    <section class="hero" aria-labelledby="hero-title">
-      <div><p class="hero-label">${icon("spark")} Daily progress</p>
-      <h2 id="hero-title">${done} of ${total} complete</h2><p class="hero-copy">${message}</p></div>
-      <div class="hero-ring" style="--progress:${percent}" aria-hidden="true"><div class="hero-ring-core"><strong>${percent}%</strong><span>complete</span></div></div>
-    </section>
+    <div class="opening"><section class="almanac" aria-label="${formatDay(today)}">
+      <div class="landscape" aria-hidden="true"></div>
+      <p class="almanac-weekday">${date.toLocaleDateString("en-US", {weekday:"long"})} <span>·</span> ${year}</p>
+      <h2>${date.toLocaleDateString("en-US", {month:"short", day:"numeric"})}</h2>
+      <div class="year"><div><span>Year progress</span><strong>${Math.round(ordinal / length * 100)}%</strong></div>
+      <progress max="${length}" value="${ordinal}" aria-label="Year progress"></progress>
+      <small>Day ${ordinal} of ${length}</small></div>
+    </section>${planner(entry)}</div>
+    <div class="metrics">${Object.keys(metrics).map((id) => metricCard(id, entry)).join("")}</div>
     <div class="dashboard">
       <div class="stack">
         <section class="panel" aria-labelledby="habit-title">
-          <div class="panel-head"><div><h2 id="habit-title">Today's habits</h2>
-          <p>${total} scheduled</p></div>${state.demo ? '<button class="text-button" data-action="fresh">Start fresh</button>' : ""}</div>
+          <div class="panel-head"><div><h2 id="habit-title">Habit check-in</h2>
+          <p>${done} of ${total} complete</p></div><span class="mini-ring" style="--progress:${percent}%">${percent}%</span></div>
           ${due.length ? `<div class="habit-list">${due.map((habit) => habitRow(habit, today, goals)).join("")}</div>`
             : '<p class="empty">Nothing on the list today. <button class="text-button" data-action="edit-habit">Add a habit</button></p>'}
           ${unscheduled.length ? '<p class="empty"><a class="text-button" href="#week">See all habits in your week</a></p>' : ""}

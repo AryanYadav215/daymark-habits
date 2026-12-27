@@ -5,6 +5,7 @@ Daymark is an open-source habit tracker with a daily checklist, a weekly check-i
 [Open Daymark](https://aryanyadav215.github.io/daymark-habits/)
 
 - Schedule habits on specific days, log them, and review your current streaks.
+- Plan tasks and log water, sleep, and pages read for each day. Use the date arrows or a bar in the weekly chart to reopen a previous day's log.
 - Set numeric goals, update progress, and link habits to the goals they support.
 - Open the site in a supported browser and use its **Install app** or **Add to Home Screen** menu. Daymark works offline after the app finishes caching on the first visit.
 - Use **Settings → Export backup** to download your workspace as JSON. Choose **Restore backup** to move it to another browser, device, or host. Restoring replaces the current workspace.
