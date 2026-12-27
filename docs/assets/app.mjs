@@ -290,3 +290,9 @@ document.addEventListener("visibilitychange", () => {
 window.setInterval(() => {
   if (dateKey() !== today) refresh();
 }, 30000);
+
+if ("serviceWorker" in navigator && isSecureContext) {
+  navigator.serviceWorker.register("./sw.js").catch((error) => {
+    console.warn("Daymark’s offline cache could not be initialized.", error);
+  });
+}
