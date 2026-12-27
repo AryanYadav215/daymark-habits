@@ -4,5 +4,7 @@
 /work/
 /node_modules/
 /data/
+__pycache__/
+*.py[cod]
 /watch/apple/DaymarkWatch.xcodeproj/
 /watch/apple/Generated-Info.plist

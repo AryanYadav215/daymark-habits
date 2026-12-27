@@ -1,9 +1,11 @@
-FROM node:24-bookworm-slim
+FROM python:3.13-slim
 WORKDIR /app
-COPY --chown=node:node docs ./docs
-COPY --chown=node:node server ./server
-RUN install -d -o node -g node /app/data
-USER node
-ENV HOST=0.0.0.0 PORT=4173 DAYMARK_DB=/app/data/daymark.sqlite
+RUN pip install --no-cache-dir waitress==3.0.2 \
+    && useradd --system --user-group daymark \
+    && install -d -o daymark -g daymark /app/data
+COPY docs ./docs
+COPY server ./server
+USER daymark
+ENV PYTHONDONTWRITEBYTECODE=1 DAYMARK_DB=/app/data/daymark.sqlite
 EXPOSE 4173
-CMD ["node", "server/http.mjs"]
+CMD ["waitress-serve", "--host=0.0.0.0", "--port=4173", "--max-request-body-size=8500000", "server.wsgi:application"]

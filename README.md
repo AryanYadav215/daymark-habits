@@ -22,16 +22,32 @@ To publish from a GitHub fork, enable Pages under **Settings → Pages**, select
 
 The GitHub Pages build and static ZIP run in device-only mode. To use one account on different devices, run the Daymark sync server, then open that server’s URL on each device and sign in. The web app and API are served from the same URL.
 
-- **Try locally:** run `node server/http.mjs` with Node.js 24, then open [localhost:4173](http://localhost:4173/#settings) and select **Create account**. The server uses `data/daymark.sqlite` by default.
-- **Host it:** deploy the included Dockerfile to a single-instance container host with HTTPS. Mount persistent storage at `/app/data`, point `DAYMARK_ORIGIN` at the exact public HTTPS origin, and route port `4173` through the host’s TLS proxy. Set `DAYMARK_PROXY=1` only behind a trusted proxy that sets the rightmost `X-Forwarded-For` address. Back up the database routinely. Set `DAYMARK_REGISTRATION=closed` if you want to close sign-ups after creating accounts.
+- **Try locally:** run `python -m server` (or `py -3 -m server` on Windows) with Python 3.11 or newer. Open [localhost:4173](http://localhost:4173/#settings) and select **Create account**.
+- **Host it:** point your WSGI host at `server/wsgi.py` or deploy the included Dockerfile. Set `DAYMARK_ORIGIN` to the exact public HTTPS origin and keep `DAYMARK_DB` on persistent storage. Docker serves port `4173` and expects a persistent volume at `/app/data`. Set `DAYMARK_REGISTRATION=closed` to close sign-ups after creating accounts.
 - **Move an existing workspace:** export a backup from GitHub Pages, then restore it while signed in on your sync server. When creating an account on the same Daymark server, you can also choose to copy that browser’s existing workspace.
 - **Phone and tablet:** open the server URL in Safari on iPhone/iPad or in your Android browser and add Daymark to the home screen. Sign in from the installed app. Entries made offline sync once the app is open and online again.
 - **Watches:** use **Settings → Pair watch** with the [watch clients](watch/README.md). **Open quick log** provides a compact browser view.
 
 Daymark uses IndexedDB for the local workspace and queues account edits until the server confirms them. A sync server operator controls the database. Accounts currently use usernames and passwords, with no email recovery workflow. Save your sign-in details and keep a JSON backup.
 
+### Deploy to alwaysdata
+
+Upload or clone the repository into your account’s home directory, such as `/home/ACCOUNT/daymark`. Create a **Python WSGI** site in **Web → Sites** and set:
+
+| Setting | Value |
+|---|---|
+| Address | `ACCOUNT.alwaysdata.net` |
+| Python version | `3.13` |
+| Application path | `/home/ACCOUNT/daymark/server/wsgi.py` |
+| Working directory | `/home/ACCOUNT/daymark` |
+| Environment variables | `DAYMARK_ORIGIN=https://ACCOUNT.alwaysdata.net` and `DAYMARK_PROXY=1` |
+
+Enable HTTP-to-HTTPS redirection. The WSGI app uses Python’s standard library and writes SQLite to `data/daymark.sqlite` under the project by default. Use an absolute `DAYMARK_DB` path to keep it in a separate persistent directory during deploys. Keep the database outside `docs/`. An existing Daymark server database works with the Python server. Stop the old server before switching runtimes.
+
+Check `/api/v1/status` after deployment, then open **Settings → Create account**. The same HTTPS URL serves the dashboard, API, and watch pairing.
+
 ## Develop
 
-Serve `docs/` with a static file server or use the Node server above. The app uses JavaScript modules and its offline cache needs localhost or HTTPS. Run the tests with `node --test`. When changing files that the offline cache includes, update the version in `docs/sw.js`.
+Run backend tests with `python -m unittest discover -s tests -p "test_*.py"`. Run browser logic tests with `node --test`. When changing files that the offline cache includes, update the version in `docs/sw.js`.
 
 Daymark is available under the [MIT License](LICENSE).
