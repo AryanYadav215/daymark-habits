@@ -1,0 +1,15 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.aryanyadav215.daymark.watch">
+  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
+  <uses-feature android:name="android.hardware.type.watch" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <application android:label="Daymark" android:theme="@android:style/Theme.DeviceDefault"
+      android:allowBackup="false" android:usesCleartextTraffic="false">
+    <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
+    <activity android:name=".DaymarkWatch" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

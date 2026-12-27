@@ -1,0 +1,22 @@
+name: DaymarkWatch
+options:
+  deploymentTarget:
+    watchOS: "10.0"
+targets:
+  DaymarkWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - DaymarkWatch.swift
+    info:
+      path: Generated-Info.plist
+      properties:
+        CFBundleDisplayName: Daymark
+        WKApplication: true
+        WKWatchOnly: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.aryanyadav215.daymark.watch
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
