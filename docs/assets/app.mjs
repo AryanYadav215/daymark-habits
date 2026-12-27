@@ -84,7 +84,7 @@ function showDialog(title, body, submit, trigger = document.activeElement) {
       <button class="button icon-only" type="button" data-action="close" aria-label="Close">${icon("close")}</button>
     </div><form class="form-body">${body}<p class="form-error" role="alert" hidden></p></form>`;
   if (!editor.open) editor.showModal();
-  editor.querySelector("[autofocus], [data-action=close]").focus();
+  (editor.querySelector("[autofocus]") ?? editor.querySelector("[data-action=close]")).focus();
 }
 
 function showError(message) {
@@ -212,6 +212,11 @@ async function importBackup(input) {
 }
 
 document.addEventListener("click", (event) => {
+  if (event.target.closest(".skip-link")) {
+    event.preventDefault();
+    main.focus();
+    return;
+  }
   const button = event.target.closest("[data-action]");
   if (!button || button.disabled) return;
   const { action, id, key } = button.dataset;
