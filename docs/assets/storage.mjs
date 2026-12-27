@@ -23,8 +23,10 @@ export function transact(database, update) {
       try {
         const existing = request.result;
         const current = existing ?? sampleState(dateKey());
+        const needsJournal = current.journal === undefined;
+        if (needsJournal) current.journal = current.demo ? sampleState(dateKey()).journal : {};
         result = update ? update(current) : current;
-        if (update || !existing) store.put(result, "state");
+        if (update || !existing || needsJournal) store.put(result, "state");
       } catch (error) {
         failure = error;
         transaction.abort();

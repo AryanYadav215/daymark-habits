@@ -87,7 +87,17 @@ export function streak(habit, today) {
 }
 
 export function emptyState() {
-  return { schema: 1, demo: false, habits: [], goals: [] };
+  return { schema: 1, demo: false, habits: [], goals: [], journal: {} };
+}
+
+export const metrics = {
+  water: { label: "Water", unit: "glasses", step: 1, target: 8, limit: 100 },
+  sleep: { label: "Sleep", unit: "hours", step: 0.5, target: 8, limit: 24 },
+  reading: { label: "Reading", unit: "pages", step: 1, target: 25, limit: 10000 },
+};
+
+export function dayEntry(state, key) {
+  return state.journal?.[key] ?? { water: 0, sleep: 0, reading: 0, tasks: [] };
 }
 
 export function sampleState(today) {
@@ -112,7 +122,12 @@ export function sampleState(today) {
     }
     return habit;
   });
-  return { schema: 1, demo: true, habits, goals };
+  const tasks = [
+    { id: "sample-brief", text: "Review the week ahead", done: true },
+    { id: "sample-walk", text: "Take a walk before lunch", done: false },
+    { id: "sample-chapter", text: "Finish a chapter", done: false },
+  ];
+  return { schema: 1, demo: true, habits, goals, journal: { [today]: { water: 3, sleep: 7.5, reading: 12, tasks } } };
 }
 
 const isObject = (value) => Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -160,5 +175,24 @@ export function readBackup(value) {
   const goalIds = goals.map(({ id }) => id);
   const habits = value.habits.map((habit) => readHabit(habit, goalIds));
   if (habits.includes(null) || !isUnique(habits.map(({ id }) => id))) return null;
-  return { schema: 1, demo: value.demo, habits, goals };
+  const journal = {};
+  if (value.journal !== undefined) {
+    if (!isObject(value.journal)) return null;
+    for (const [key, entry] of Object.entries(value.journal)) {
+      if (!isDate(key) || !isObject(entry) || !Array.isArray(entry.tasks)) return null;
+      const day = { tasks: [] };
+      for (const [id, { limit, step }] of Object.entries(metrics)) {
+        const amount = entry[id];
+        if (!Number.isInteger(amount / step) || amount < 0 || amount > limit) return null;
+        day[id] = amount;
+      }
+      for (const task of entry.tasks) {
+        if (!isObject(task) || !isId(task.id) || !isName(task.text) || typeof task.done !== "boolean") return null;
+        day.tasks.push({ id: task.id, text: task.text, done: task.done });
+      }
+      if (!isUnique(day.tasks.map((task) => task.id))) return null;
+      journal[key] = day;
+    }
+  }
+  return { schema: 1, demo: value.demo, habits, goals, journal };
 }

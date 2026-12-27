@@ -49,3 +49,16 @@ test("backups preserve a valid workspace and reject corrupt dates and references
   orphan.goals = [];
   assert.equal(readBackup(orphan), null);
 });
+
+test("journal entries survive restore and legacy backups start with an empty journal", () => {
+  const day = "2027-01-08";
+  const source = sampleState(day);
+  const restored = readBackup(JSON.parse(JSON.stringify(source)));
+  assert.deepEqual(restored.journal, source.journal);
+  const legacy = { ...source };
+  delete legacy.journal;
+  assert.deepEqual(readBackup(legacy).journal, {});
+  assert.deepEqual(readBackup(legacy).habits, source.habits);
+  source.journal[day].sleep = 24.5;
+  assert.equal(readBackup(source), null);
+});
