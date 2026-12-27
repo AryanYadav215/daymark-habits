@@ -61,4 +61,6 @@ test("journal entries survive restore and legacy backups start with an empty jou
   assert.deepEqual(readBackup(legacy).habits, source.habits);
   source.journal[day].sleep = 24.5;
   assert.equal(readBackup(source), null);
+  source.journal[day].sleep = "7.5";
+  assert.equal(readBackup(source), null);
 });

@@ -183,7 +183,7 @@ export function readBackup(value) {
       const day = { tasks: [] };
       for (const [id, { limit, step }] of Object.entries(metrics)) {
         const amount = entry[id];
-        if (!Number.isInteger(amount / step) || amount < 0 || amount > limit) return null;
+        if (!Number.isFinite(amount) || !Number.isInteger(amount / step) || amount < 0 || amount > limit) return null;
         day[id] = amount;
       }
       for (const task of entry.tasks) {
