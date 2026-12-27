@@ -1,5 +1,5 @@
 const prefix = `daymark:${self.registration.scope}:`;
-const cacheName = `${prefix}v2`;
+const cacheName = `${prefix}v3`;
 const shell = new URL("./index.html", self.registration.scope).href;
 const paths = ["./index.html", "./manifest.webmanifest", "./assets/styles.css", "./assets/app.mjs",
   "./assets/model.mjs", "./assets/storage.mjs", "./assets/view.mjs", "./assets/mark.svg",
@@ -22,7 +22,8 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
-  const page = event.request.mode === "navigate" && (url.href === self.registration.scope || url.origin + url.pathname === shell);
+  const address = url.origin + url.pathname;
+  const page = event.request.mode === "navigate" && (address === self.registration.scope || address === shell);
   if (!page && !assets.has(url.href)) return;
   event.respondWith(caches.open(cacheName).then(async (cache) =>
     (await cache.match(page ? shell : url.href)) ?? fetch(event.request)));

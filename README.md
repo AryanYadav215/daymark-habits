@@ -21,6 +21,6 @@ Daymark stores habit records and goals in this browser using IndexedDB. It has z
 
 ## Develop
 
-Serve `docs/` with a static file server. The app uses JavaScript modules and its offline cache needs localhost or HTTPS. Run the model tests with `node --test tests/model.test.mjs`. When changing files that the offline cache includes, update the version in `docs/sw.js`.
+Serve `docs/` with a static file server. The app uses JavaScript modules and its offline cache needs localhost or HTTPS. Run the tests with `node --test`. When changing files that the offline cache includes, update the version in `docs/sw.js`.
 
 Daymark is available under the [MIT License](LICENSE).
