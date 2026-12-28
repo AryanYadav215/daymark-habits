@@ -19,7 +19,6 @@ DUMMY_HASH = token_bytes(32)
 HASH_SLOTS = BoundedSemaphore(1)
 
 SCHEMA = """
-    PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS accounts (
       id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, salt BLOB NOT NULL,
       password_hash BLOB NOT NULL, revision INTEGER NOT NULL DEFAULT 0, workspace TEXT NOT NULL
@@ -63,9 +62,10 @@ def connect(path):
     return connection
 
 
-def initialize(path):
+def initialize(path, wal=True):
     Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with closing(connect(path)) as connection:
+        connection.execute("PRAGMA journal_mode = WAL" if wal else "PRAGMA journal_mode = DELETE")
         connection.executescript(SCHEMA)
 
 
@@ -146,7 +146,7 @@ class Store:
             self.db.execute("DELETE FROM sessions WHERE account_id = ? AND kind = 'watch'", (account,))
 
     def sync(self, account, batch):
-        # GET-like polls can read in WAL mode without owning the write lock.
+        # Polls without edits do not need a write transaction.
         if not batch:
             row = self.db.execute("SELECT workspace, revision FROM accounts WHERE id = ?", (account,)).fetchone()
             return {"snapshot": json.loads(row["workspace"]), "revision": row["revision"]}

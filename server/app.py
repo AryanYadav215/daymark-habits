@@ -72,6 +72,7 @@ def settings():
         "origin": os.environ.get("DAYMARK_ORIGIN", f"http://localhost:{port}").rstrip("/"),
         "behind_proxy": os.environ.get("DAYMARK_PROXY") == "1",
         "registration": os.environ.get("DAYMARK_REGISTRATION") != "closed",
+        "wal": os.environ.get("DAYMARK_SQLITE_WAL") != "0",
     }
 
 
@@ -143,11 +144,11 @@ def checked_origin(origin):
     return origin
 
 
-def create_app(path, origin, behind_proxy=False, registration=True):
+def create_app(path, origin, behind_proxy=False, registration=True, wal=True):
     origin = checked_origin(origin)
     secure = origin.startswith("https:")
     cookie_name = "__Host-daymark" if secure else "daymark"
-    initialize(path)
+    initialize(path, wal=wal)
     rate = RateLimit()
 
     def cookie(value, age):

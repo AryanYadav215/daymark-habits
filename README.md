@@ -46,6 +46,28 @@ Enable HTTP-to-HTTPS redirection. The WSGI app uses Python’s standard library 
 
 Check `/api/v1/status` after deployment, then open **Settings → Create account**. The same HTTPS URL serves the dashboard, API, and watch pairing.
 
+### Deploy a free preview to PythonAnywhere
+
+The [Beginner plan](https://www.pythonanywhere.com/pricing/) can serve one HTTPS app and store its SQLite file. Check the expiry shown in the **Web** tab and extend the app there before it expires.
+
+From the PythonAnywhere Bash console, clone the public repository into `~/daymark`. On the **Web** tab, create a web app with **Manual configuration** and choose Python 3.13. Replace the generated WSGI configuration with the following. Use the exact HTTPS URL shown in the Web tab, including `.eu` for an EU account.
+
+```python
+import os
+from pathlib import Path
+import sys
+
+project = Path.home() / "daymark"
+sys.path.insert(0, str(project))
+os.environ["DAYMARK_ORIGIN"] = "https://ACCOUNT.pythonanywhere.com"
+os.environ["DAYMARK_DB"] = str(Path.home() / "daymark-data" / "daymark.sqlite")
+os.environ["DAYMARK_SQLITE_WAL"] = "0"
+
+from server.wsgi import application
+```
+
+Enable **Force HTTPS**, reload the app, and open `/api/v1/status` to confirm that sync is available. The SQLite file stays in `~/daymark-data` across code updates. The rollback journal setting avoids SQLite’s shared-memory WAL files on hosted storage.
+
 ## Develop
 
 Run backend tests with `python -m unittest discover -s tests -p "test_*.py"`. Run browser logic tests with `node --test`. When changing files that the offline cache includes, update the version in `docs/sw.js`.

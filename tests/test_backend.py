@@ -1,7 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from io import BytesIO
 import json
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 from uuid import uuid4
@@ -128,6 +130,18 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.request("/data/daymark.sqlite")[0], 404)
         self.assertEqual(self.request("/../data/daymark.sqlite")[0], 404)
         self.assertEqual(self.request("/api/status")[0], 404)
+
+    def test_rollback_journal_host_preserves_account_and_edits(self):
+        account, session = self.register("existing", WORKSPACE)
+        body = {"account": account, "batch": [drink()]}
+        self.assertEqual(self.api("sync", body, cookie=session)[0], 200)
+        self.app = create_app(self.path, ORIGIN, wal=False)
+        with closing(sqlite3.connect(self.path)) as connection:
+            self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "delete")
+        status, _, result = self.api("sync", body, cookie=session)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["revision"], 1)
+        self.assertEqual(result["snapshot"]["journal"][DAY]["water"], 4)
 
 
 if __name__ == "__main__":
