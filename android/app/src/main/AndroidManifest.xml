@@ -28,5 +28,10 @@
                 <data android:scheme="https" android:host="aryanyadav215.pythonanywhere.com" android:path="/" />
             </intent-filter>
         </activity>
+        <activity
+            android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
+            android:exported="false">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="@string/start_url" />
+        </activity>
     </application>
 </manifest>
