@@ -7,8 +7,22 @@ import json
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from .email_auth import email_address
+
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
+
+
+def verified_google_email(claims):
+    email = email_address(claims.get("email"))
+    if not email or claims.get("email_verified") is not True:
+        return None
+    # Google only vouches for current ownership of Gmail and Google Workspace addresses.
+    address = email.lower()
+    hosted_domain = claims.get("hd")
+    if address.endswith("@gmail.com") or (isinstance(hosted_domain, str) and hosted_domain):
+        return address
+    return None
 
 
 class RejectRedirect(HTTPRedirectHandler):
@@ -31,7 +45,7 @@ class GoogleLogin:
             "client_id": self.client_id,
             "redirect_uri": self.redirect,
             "response_type": "code",
-            "scope": "openid",
+            "scope": "openid email",
             "state": state,
             "nonce": nonce,
             "code_challenge": challenge,
@@ -40,7 +54,7 @@ class GoogleLogin:
         }
         return AUTH_URL + "?" + urlencode(params)
 
-    def subject(self, code, nonce, verifier):
+    def identity(self, code, nonce, verifier):
         from google.auth.transport.requests import Request as GoogleRequest
         from google.oauth2.id_token import verify_oauth2_token
 
@@ -67,4 +81,4 @@ class GoogleLogin:
                 or not compare_digest(received_nonce, nonce)
                 or not isinstance(subject, str) or not 1 <= len(subject) <= 255):
             raise ValueError("Google did not return a valid identity.")
-        return subject
+        return subject, verified_google_email(claims)

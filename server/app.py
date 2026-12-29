@@ -9,13 +9,14 @@ import logging
 import os
 from pathlib import Path
 import re
-from secrets import token_urlsafe
+from secrets import randbelow, token_urlsafe
 from threading import Lock
 from time import monotonic
 from urllib.parse import parse_qs, urlsplit
 
+from .email_auth import EmailDelivery, email_address
 from .google_login import GoogleLogin
-from .store import SESSION_SECONDS, Store, connect, encode, initialize
+from .store import SESSION_SECONDS, Store, connect, digest, encode, initialize
 from .workspace import InvalidWorkspace, empty_workspace, is_day, validate, watch_summary
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +42,7 @@ MAX_BYTES = 8_500_000
 TOKEN = re.compile(r"[a-zA-Z0-9_-]{43}")
 EDIT_ID = re.compile(r"[a-f0-9-]{36}")
 USERNAME = re.compile(r"[a-z0-9][a-z0-9._-]{2,31}")
+EMAIL_CODE = re.compile(r"[0-9]{8}")
 LOGGER = logging.getLogger(__name__)
 
 
@@ -73,6 +75,8 @@ def settings():
     origin = os.environ.get("DAYMARK_ORIGIN", f"http://localhost:{port}").rstrip("/")
     client_id = os.environ.get("DAYMARK_GOOGLE_CLIENT_ID")
     secret = os.environ.get("DAYMARK_GOOGLE_CLIENT_SECRET")
+    smtp_user = os.environ.get("DAYMARK_SMTP_USER")
+    smtp_password = os.environ.get("DAYMARK_SMTP_PASSWORD")
     return {
         "path": os.environ.get("DAYMARK_DB", str(ROOT / "data" / "daymark.sqlite")),
         "origin": origin,
@@ -80,6 +84,9 @@ def settings():
         "registration": os.environ.get("DAYMARK_REGISTRATION") != "closed",
         "wal": os.environ.get("DAYMARK_SQLITE_WAL") != "0",
         "google": GoogleLogin(origin, client_id, secret) if client_id and secret else None,
+        "email_delivery": EmailDelivery(os.environ.get("DAYMARK_SMTP_HOST", "smtp.gmail.com"),
+                                       int(os.environ.get("DAYMARK_SMTP_PORT", "465")), smtp_user, smtp_password)
+        if smtp_user and smtp_password else None,
     }
 
 
@@ -155,7 +162,31 @@ def checked_origin(origin):
     return origin
 
 
-def create_app(path, origin, behind_proxy=False, registration=True, wal=True, google=None):
+def password_text(password, message="Enter a password of 12–128 characters."):
+    if not isinstance(password, str) or not 12 <= len(password) <= 128:
+        raise HttpError(400, message)
+    try:
+        password.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise HttpError(400, "Invalid password text.") from error
+    return password
+
+
+def email_proof(body):
+    challenge, code = body.get("challenge"), body.get("code")
+    if not isinstance(challenge, str) or not TOKEN.fullmatch(challenge) or not isinstance(code, str) or not EMAIL_CODE.fullmatch(code):
+        raise HttpError(400, "Enter the eight-digit code from your email.")
+    return challenge, code
+
+
+def verify_email_result(result):
+    if result == "invalid-code":
+        raise HttpError(400, "That code is incorrect or expired. Try again or request a new code.")
+    if result == "email-in-use":
+        raise HttpError(409, "This email is already attached to a Daymark account.")
+
+
+def create_app(path, origin, behind_proxy=False, registration=True, wal=True, google=None, email_delivery=None):
     origin = checked_origin(origin)
     secure = origin.startswith("https:")
     cookie_name = "__Host-daymark" if secure else "daymark"
@@ -183,6 +214,10 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
             raise HttpError(409, "Sign out to switch accounts, or link Google to this account.")
         if purpose != "sign-in" and (not account or account["id"] != data.get("account")):
             raise HttpError(401, "Sign in again first.")
+        if purpose == "link":
+            password = password_text(data.get("password"), "Enter your Daymark password to link Google.")
+            if not db.verify_account(account["id"], password):
+                raise HttpError(401, "That password didn’t match.")
         if purpose == "delete" and not db.google_options(account["id"])["googleLinked"]:
             raise HttpError(400, "Google is not linked to this account.")
 
@@ -216,15 +251,15 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
         if not 0 < len(code) <= 2048:
             return finish("google-expired")
         try:
-            subject = google.subject(code, flow["nonce"], flow["verifier"])
+            subject, email = google.identity(code, flow["nonce"], flow["verifier"])
         except Exception:
             LOGGER.warning("Google rejected a Daymark sign-in")
             return finish("google-failed")
 
         if flow["purpose"] == "sign-in":
-            signed_in = db.sign_in_google(subject, registration)
+            signed_in, result = db.sign_in_google(subject, email, registration)
             if not signed_in:
-                return finish("google-registration-closed")
+                return finish(result)
             next_token = db.issue(signed_in["id"], "browser")
             return finish("google-signed-in", cookie(next_token, SESSION_SECONDS))
 
@@ -238,9 +273,42 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
                 return finish("google-mismatch")
             db.delete_account(account)
             return finish("account-deleted", cookie("", 0))
-        if not db.link_google(account, subject):
+        if not db.link_google(account, subject, email):
             return finish("google-in-use")
         return finish("google-linked")
+
+    def start_email(environ, db, kind, account, ip):
+        if not email_delivery:
+            raise HttpError(503, "Email verification is not configured on this server.")
+        if kind != "browser":
+            raise HttpError(403, "Open Daymark on a phone or computer for this setting.")
+        body = payload(environ)
+        purpose = body.get("purpose")
+        if purpose == "register":
+            if not registration or account:
+                raise HttpError(403, "New account registration is unavailable.")
+        elif purpose == "link":
+            if not account or account["id"] != body.get("account"):
+                raise HttpError(401, "Sign in again first.")
+            if db.email_for(account["id"]) or not db.google_options(account["id"])["passwordEnabled"]:
+                raise HttpError(409, "This account cannot add an email address here.")
+        else:
+            raise HttpError(400, "Invalid email verification request.")
+        recipient = email_address(body.get("email"))
+        if not recipient:
+            raise HttpError(400, "Enter a valid email address.")
+        rate.check("email-ip:" + ip, 8)
+        rate.check("email-address:" + digest(recipient.lower()), 2)
+        rate.check("email:global", 20)
+        challenge, code = token_urlsafe(32), f"{randbelow(100_000_000):08}"
+        db.start_email(challenge, code, recipient.lower(), purpose, account["id"] if account else None)
+        try:
+            email_delivery(recipient, code)
+        except (OSError, ValueError):
+            db.cancel_email(challenge)
+            LOGGER.warning("Daymark could not deliver a confirmation email")
+            raise HttpError(503, "Daymark couldn’t send the code. Try again later.") from None
+        return json_response(200, {"challenge": challenge})
 
     def login_or_register(environ, endpoint, db, token, kind, account, ip):
         rate.check("auth:" + ip, 12)
@@ -248,25 +316,34 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
         creating = endpoint == "register"
         if creating and not registration:
             raise HttpError(403, "Account registration is closed.")
+        if creating and (not email_delivery or kind != "browser" or account):
+            raise HttpError(403, "Email registration is unavailable. Open Daymark and start with a confirmation code.")
         body = payload(environ, MAX_BYTES if creating else 4096)
-        name, password = body.get("username"), body.get("password")
-        username = name.strip().lower() if isinstance(name, str) else ""
-        if not USERNAME.fullmatch(username) or not isinstance(password, str) or not 12 <= len(password) <= 128:
-            raise HttpError(400, "Enter a valid username and a password of 12–128 characters.")
-        try:
-            password.encode("utf-8")
-        except UnicodeEncodeError as error:
-            raise HttpError(400, "Invalid password text.") from error
+        password = password_text(body.get("password"))
         if creating:
+            name = body.get("username")
+            username = name.strip() if isinstance(name, str) else ""
+            if not USERNAME.fullmatch(username.lower()) or not username.isascii():
+                raise HttpError(400, "Choose a username of 3–32 letters, numbers, dots, underscores or hyphens.")
+            challenge, code = email_proof(body)
             try:
                 seed = validate(body["workspace"]) if "workspace" in body else empty_workspace()
-                signed_in = db.register(username, password, seed)
+                signed_in, result = db.register(username, password, seed, challenge, code)
             except InvalidWorkspace as error:
                 raise HttpError(400, "Invalid starting workspace.") from error
+            verify_email_result(result)
         else:
-            signed_in = db.verify(username, password)
+            raw = body.get("identifier", body.get("username"))
+            identifier = raw.strip().lower() if isinstance(raw, str) else ""
+            email = email_address(raw)
+            if email:
+                signed_in = db.verify(email.lower(), password, by_email=True)
+            elif USERNAME.fullmatch(identifier):
+                signed_in = db.verify(identifier, password)
+            else:
+                raise HttpError(400, "Enter your email or existing username.")
         if not signed_in:
-            raise HttpError(409 if creating else 401, "That username is unavailable." if creating else "Username or password is incorrect.")
+            raise HttpError(401, "The sign-in details or password are incorrect.")
         if kind == "browser" and account:
             db.logout(token)
         next_token = db.issue(signed_in["id"], "browser")
@@ -305,9 +382,13 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
             ip = environ["HTTP_X_FORWARDED_FOR"].rsplit(",", 1)[-1].strip()
 
         if method == "GET" and endpoint == "status":
-            profile = ({"id": account["id"], "username": account["username"], **db.google_options(account["id"])}
+            profile = ({"id": account["id"], "username": account["username"], "email": db.email_for(account["id"]),
+                        **db.google_options(account["id"])}
                        if account and kind == "browser" else None)
-            return json_response(200, {"version": 1, "registration": registration, "account": profile, "google": bool(google)})
+            return json_response(200, {"version": 1, "registration": registration, "account": profile,
+                                       "google": bool(google), "email": bool(email_delivery)})
+        if method == "POST" and endpoint == "email/start":
+            return start_email(environ, db, kind, account, ip)
         if method == "POST" and endpoint == "google/start":
             return google_start(environ, db, token, kind, account, ip)
         if method == "POST" and endpoint in ("login", "register"):
@@ -328,7 +409,7 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
             return watch(environ, method, account, db)
         if kind != "browser":
             raise HttpError(403, "Open Daymark on a phone or computer for this setting.")
-        if method != "POST" or endpoint not in ("logout", "pair", "unpair", "sync", "account/delete"):
+        if method != "POST" or endpoint not in ("logout", "pair", "unpair", "sync", "account/delete", "account/email"):
             raise HttpError(404, "Endpoint not found.")
 
         body = payload(environ, MAX_BYTES if endpoint == "sync" else 16384)
@@ -346,17 +427,19 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
             return json_response(200, {})
         if endpoint == "account/delete":
             rate.check("delete:" + key, 6)
-            password = body.get("password")
-            if not isinstance(password, str) or not 12 <= len(password) <= 128:
-                raise HttpError(400, "Enter your Daymark password to confirm deletion.")
-            try:
-                verified = db.verify(account["username"], password)
-            except UnicodeEncodeError:
-                verified = None
-            if not verified or verified["id"] != key:
+            password = password_text(body.get("password"), "Enter your Daymark password to confirm deletion.")
+            if not db.verify_account(key, password):
                 raise HttpError(401, "That password didn’t match.")
             db.delete_account(key)
             return json_response(200, {}, [cookie("", 0)])
+        if endpoint == "account/email":
+            rate.check("attach-email:" + key, 8)
+            password = password_text(body.get("password"), "Enter your Daymark password to confirm the email address.")
+            challenge, code = email_proof(body)
+            if not db.verify_account(key, password):
+                raise HttpError(401, "That password didn’t match.")
+            verify_email_result(db.attach_email(key, challenge, code))
+            return json_response(200, {})
 
         rate.check("sync:" + key, 180)
         try:

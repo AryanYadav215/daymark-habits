@@ -3,6 +3,7 @@ from contextlib import closing
 from io import BytesIO
 import json
 from pathlib import Path
+from secrets import token_bytes
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
@@ -11,6 +12,9 @@ from uuid import uuid4
 from wsgiref.util import setup_testing_defaults
 
 from server.app import create_app
+from server.email_auth import email_address
+from server.google_login import verified_google_email
+from server.store import password_hash
 
 DAY = "2027-01-08"
 ORIGIN = "https://daymark.example"
@@ -38,9 +42,9 @@ class FakeGoogle:
         self.verifier = verifier
         return "https://accounts.google.com/?state=" + state
 
-    def subject(self, code, nonce, verifier):
+    def identity(self, code, nonce, verifier):
         assert nonce == self.nonce and verifier == self.verifier
-        return "subject-" + code
+        return "subject-" + code, f"{code}@gmail.com"
 
 
 class SyncTest(unittest.TestCase):
@@ -48,7 +52,11 @@ class SyncTest(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.path = Path(temp.name) / "daymark.sqlite"
-        self.app = create_app(self.path, ORIGIN)
+        self.email_codes = {}
+        self.app = create_app(self.path, ORIGIN, email_delivery=self.deliver)
+
+    def deliver(self, address, code):
+        self.email_codes[address] = code
 
     def request(self, path, body=None, *, cookie=None, token=None, origin=ORIGIN):
         environ = {}
@@ -77,16 +85,24 @@ class SyncTest(unittest.TestCase):
     def api(self, path, *args, **kwargs):
         return self.request("/api/v1/" + path, *args, **kwargs)
 
-    def register(self, username, workspace=None):
-        status, headers, data = self.api("register", {"username": username, "password": PASSWORD,
-                                                       **({"workspace": workspace} if workspace else {})})
+    def email_proof(self, address, account=None, session=None):
+        status, _, data = self.api("email/start", {"purpose": "link" if account else "register",
+                                                 "account": account, "email": address}, cookie=session)
+        self.assertEqual(status, 200)
+        self.assertNotIn("code", data)
+        return {"challenge": data["challenge"], "code": self.email_codes[email_address(address)], "password": PASSWORD}
+
+    def register(self, username, workspace=None, email=None):
+        proof = self.email_proof(email or f"{username}@example.test")
+        status, headers, data = self.api("register", {"username": username, **proof,
+                                                     **({"workspace": workspace} if workspace else {})})
         self.assertEqual(status, 200)
         self.assertRegex(headers["Set-Cookie"], r"^__Host-daymark=.+HttpOnly; SameSite=Strict; Max-Age=\d+; Secure$")
         return data["account"]["id"], headers["Set-Cookie"].split(";")[0]
 
     def test_paired_watch_and_two_browsers_share_one_workspace(self):
         account, desktop = self.register("planner", WORKSPACE)
-        _, headers, profile = self.api("login", {"username": "planner", "password": PASSWORD})
+        _, headers, profile = self.api("login", {"identifier": "planner@example.test", "password": PASSWORD})
         phone = headers["Set-Cookie"].split(";")[0]
         self.assertEqual(profile["account"]["id"], account)
 
@@ -148,7 +164,7 @@ class SyncTest(unittest.TestCase):
         account, session = self.register("existing", WORKSPACE)
         body = {"account": account, "batch": [drink()]}
         self.assertEqual(self.api("sync", body, cookie=session)[0], 200)
-        self.app = create_app(self.path, ORIGIN, wal=False)
+        self.app = create_app(self.path, ORIGIN, wal=False, email_delivery=self.deliver)
         with closing(sqlite3.connect(self.path)) as connection:
             self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "delete")
         status, _, result = self.api("sync", body, cookie=session)
@@ -157,7 +173,8 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(result["snapshot"]["journal"][DAY]["water"], 4)
 
     def google_start(self, intent, account=None, session=None):
-        status, headers, _ = self.api("google/start", {"purpose": intent, "account": account}, cookie=session)
+        status, headers, _ = self.api("google/start", {"purpose": intent, "account": account, "password": PASSWORD},
+                                      cookie=session)
         self.assertEqual(status, 200)
         self.assertIn("SameSite=Lax", headers["Set-Cookie"])
         return headers["Set-Cookie"].split(";")[0]
@@ -168,8 +185,12 @@ class SyncTest(unittest.TestCase):
 
     def test_google_links_existing_workspace_and_rejects_callback_replay(self):
         self.google = FakeGoogle()
-        self.app = create_app(self.path, ORIGIN, google=self.google)
-        account, desktop = self.register("existing", WORKSPACE)
+        self.app = create_app(self.path, ORIGIN, google=self.google, email_delivery=self.deliver)
+        account, desktop = self.register("existing", WORKSPACE, email="first@gmail.com")
+        self.assertIn("google-link-required",
+                      self.google_callback(self.google_start("sign-in"), "first")[1]["Location"])
+        self.assertEqual(self.api("google/start", {"purpose": "link", "account": account, "password": "wrong password"},
+                                  cookie=desktop)[0], 401)
         flow = self.google_start("link", account, desktop)
         self.assertIn("google-expired", self.google_callback(None, "first")[1]["Location"])
         self.assertIn("google-linked", self.google_callback(flow, "first")[1]["Location"])
@@ -186,11 +207,13 @@ class SyncTest(unittest.TestCase):
 
     def test_google_account_deletion_requires_linked_identity_and_revokes_sessions(self):
         self.google = FakeGoogle()
-        self.app = create_app(self.path, ORIGIN, google=self.google)
+        self.app = create_app(self.path, ORIGIN, google=self.google, email_delivery=self.deliver)
         _, headers, _ = self.google_callback(self.google_start("sign-in"), "first")
         session = headers["Set-Cookie"].split(";")[0]
         account = self.api("status", cookie=session)[2]["account"]
         self.assertFalse(account["passwordEnabled"])
+        self.assertEqual(account["email"], "first@gmail.com")
+        self.assertEqual(self.api("login", {"identifier": account["email"], "password": PASSWORD})[0], 401)
         self.assertIn("google-mismatch",
                       self.google_callback(self.google_start("delete", account["id"], session), "different")[1]["Location"])
         self.assertIn("account-deleted",
@@ -201,7 +224,61 @@ class SyncTest(unittest.TestCase):
         account, session = self.register("first", WORKSPACE)
         self.assertEqual(self.api("account/delete", {"account": account, "password": "incorrect password"}, cookie=session)[0], 401)
         self.assertEqual(self.api("account/delete", {"account": account, "password": PASSWORD}, cookie=session)[0], 200)
-        self.assertEqual(self.api("login", {"username": "first", "password": PASSWORD})[0], 401)
+        self.assertEqual(self.api("login", {"identifier": "first@example.test", "password": PASSWORD})[0], 401)
+
+    def test_email_registration_is_verified_and_usernames_can_repeat(self):
+        first_proof = self.email_proof("First@Example.test")
+        body = {"username": "SameName", **first_proof}
+        wrong_code = "10000000" if body["code"] == "00000000" else "00000000"
+        self.assertEqual(self.api("register", {**body, "code": wrong_code})[0], 400)
+        status, _, response = self.api("register", body)
+        self.assertEqual(status, 200)
+        first = response["account"]["id"]
+        self.assertEqual(self.api("register", body)[0], 400)
+
+        second, session = self.register("SameName", email="second@example.test")
+        self.assertNotEqual(first, second)
+        profile = self.api("status", cookie=session)[2]["account"]
+        self.assertEqual((profile["username"], profile["email"]), ("SameName", "second@example.test"))
+        duplicate = self.email_proof("first@example.test")
+        self.assertEqual(self.api("register", {"username": "another", **duplicate})[0], 409)
+        credentials = {"identifier": "FIRST@example.test", "password": PASSWORD}
+        self.assertEqual(self.api("login", credentials)[2]["account"]["id"], first)
+        self.assertEqual(self.api("login", {**credentials, "identifier": "SameName"})[0], 401)
+        self.assertEqual(self.api("account/delete", {"account": second, "password": PASSWORD}, cookie=session)[0], 200)
+        self.assertEqual(self.api("login", credentials)[2]["account"]["id"], first)
+
+    def test_legacy_database_keeps_its_login_and_can_add_an_email(self):
+        self.path = self.path.with_name("legacy.sqlite")
+        account = str(uuid4())
+        salt = token_bytes(16)
+        with closing(sqlite3.connect(self.path)) as connection, connection:
+            connection.execute(
+                """CREATE TABLE accounts (id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, salt BLOB NOT NULL,
+                   password_hash BLOB NOT NULL, revision INTEGER NOT NULL DEFAULT 0, workspace TEXT NOT NULL) STRICT"""
+            )
+            connection.execute("INSERT INTO accounts VALUES (?, ?, ?, ?, ?, ?)",
+                               (account, "legacy", salt, password_hash(PASSWORD, salt), 12, json.dumps(WORKSPACE)))
+        self.app = create_app(self.path, ORIGIN, email_delivery=self.deliver)
+        status, headers, profile = self.api("login", {"username": "legacy", "password": PASSWORD})
+        self.assertEqual((status, profile["account"]["id"]), (200, account))
+        session = headers["Set-Cookie"].split(";")[0]
+        proof = self.email_proof("legacy@example.test", account, session)
+        self.assertEqual(self.api("register", {"username": "legacy", **proof})[0], 400)
+        self.assertEqual(self.api("account/email", {"account": account, **proof}, cookie=session)[0], 200)
+        _, headers, profile = self.api("login", {"identifier": "legacy@example.test", "password": PASSWORD})
+        self.assertEqual(profile["account"]["id"], account)
+        phone = headers["Set-Cookie"].split(";")[0]
+        data = self.api("sync", {"account": account, "batch": []}, cookie=phone)[2]
+        self.assertEqual((data["revision"], data["snapshot"]["journal"][DAY]["water"]), (12, 3))
+
+    def test_google_email_ownership_requires_an_authoritative_verified_claim(self):
+        personal = {"email": "Personal@Gmail.com", "email_verified": True}
+        external = {"email": "external@example.test", "email_verified": True}
+        self.assertEqual(verified_google_email(personal), "personal@gmail.com")
+        self.assertIsNone(verified_google_email({**personal, "email_verified": False}))
+        self.assertIsNone(verified_google_email(external))
+        self.assertEqual(verified_google_email({**external, "hd": "example.test"}), "external@example.test")
 
 
 if __name__ == "__main__":

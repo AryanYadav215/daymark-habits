@@ -24,6 +24,7 @@ let account;
 let service = "checking";
 let registration = true;
 let googleAvailable = false;
+let emailAvailable = false;
 let browserSession = false;
 let syncText = "";
 let flight;
@@ -63,7 +64,7 @@ function render(keepFocus = false) {
     quick: () => quickView(state, today),
     week: () => weekView(state, today, offset),
     goals: () => goalsView(state),
-    settings: () => settingsView(state.demo, { account, service, registration, googleAvailable, browserSession, syncText }),
+    settings: () => settingsView(state.demo, { account, service, registration, googleAvailable, emailAvailable, browserSession, syncText }),
   };
   content.innerHTML = pages[view]();
   const taskInput = document.querySelector("#add-task input");
@@ -299,11 +300,12 @@ document.addEventListener("click", (event) => {
       return task && { type: "task-done", id, day, done: !task.done };
     }),
     "task-remove": () => update({ type: "task-remove", id, day: selectedDay ?? today }),
-    "sign-up": () => accountDialog(true),
-    "sign-in": () => accountDialog(false),
+    "sign-up": () => emailDialog(true),
+    "sign-in": signInDialog,
     "sign-out": signOut,
+    "add-email": () => emailDialog(false),
     "google-sign-in": () => startGoogle("sign-in").catch((error) => notice(error.message)),
-    "google-link": () => startGoogle("link").catch((error) => notice(error.message)),
+    "google-link": linkGoogleDialog,
     "delete-account": deleteAccountDialog,
     "sync-now": () => syncAccount(),
     "pair-watch": () => watchCode(),
@@ -383,6 +385,7 @@ async function discoverSync() {
     service = "available";
     registration = status.registration;
     googleAvailable = status.google === true;
+    emailAvailable = status.email === true;
     browserSession = Boolean(status.account);
     if (status.account) {
       if (account?.id !== status.account.id) {
@@ -441,21 +444,63 @@ function syncAccount() {
   return flight;
 }
 
-function accountDialog(create) {
-  const label = create ? "Create account" : "Sign in";
-  showDialog(label, `
-    <label class="field">Username<input name="username" autocomplete="username" autocapitalize="none" maxlength="32" required autofocus></label>
+async function completeSignIn(profile) {
+  rememberAccount(profile);
+  await useAccount(profile);
+  await discoverSync();
+}
+
+function signInDialog() {
+  showDialog("Sign in", `
+    <label class="field">Email or existing username<input name="identifier" autocomplete="username" autocapitalize="none" maxlength="254" required autofocus></label>
+    <label class="field">Password<input type="password" name="password" autocomplete="current-password" minlength="12" maxlength="128" required></label>
+    ${dialogButtons("Sign in")}`, async (data) => {
+    try {
+      const result = await api("login", { identifier: data.get("identifier"), password: data.get("password") });
+      await completeSignIn(result.account);
+      return true;
+    } catch (error) {
+      showError(error.message);
+      return false;
+    }
+  });
+}
+
+function emailDialog(create) {
+  const title = create ? "Create account" : "Add sign-in email";
+  const active = account?.id;
+  const sendCode = async (data) => {
+    try {
+      const email = data.get("email");
+      const { challenge } = await api("email/start", { email, purpose: create ? "register" : "link", account: active });
+      if (editor.open && dialogAction === sendCode) confirmEmail(title, create, active, email, challenge);
+    } catch (error) {
+      if (editor.open && dialogAction === sendCode) showError(error.message);
+    }
+    return false;
+  };
+  showDialog(title, `<label class="field">Email<input type="email" name="email" autocomplete="email" maxlength="254" required autofocus></label>
+    ${dialogButtons("Send confirmation code")}`, sendCode);
+}
+
+function confirmEmail(title, create, active, email, challenge) {
+  showDialog(title, `
+    <p>Enter the eight-digit code sent to <strong>${escape(email)}</strong>. It expires in 10 minutes.</p>
+    <label class="field">Confirmation code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{8}" maxlength="8" required autofocus></label>
+    ${create ? '<label class="field">Username<input name="username" maxlength="32" required></label><p>Usernames can be shared. Use your email to sign in.</p>' : ""}
     <label class="field">Password<input type="password" name="password" autocomplete="${create ? "new-password" : "current-password"}" minlength="12" maxlength="128" required></label>
     ${create ? '<label><input type="checkbox" name="copy"> Copy this device’s current workspace</label>' : ""}
-    ${dialogButtons(label)}`, async (data) => {
+    ${dialogButtons(title, `<button class="button ghost" type="button" data-action="${create ? "sign-up" : "add-email"}">Start over</button>`)}`, async (data) => {
+    const proof = { challenge, code: data.get("code"), password: data.get("password") };
     try {
-      const result = await api(create ? "register" : "login", {
-        username: data.get("username"), password: data.get("password"),
-        workspace: data.has("copy") ? state : undefined,
-      });
-      rememberAccount(result.account);
-      await useAccount(result.account);
-      await discoverSync();
+      if (create) {
+        const result = await api("register", { ...proof, username: data.get("username"), workspace: data.has("copy") ? state : undefined });
+        await completeSignIn(result.account);
+      } else {
+        await api("account/email", { ...proof, account: active });
+        await discoverSync();
+        notice("Email added. You can now use it to sign in.");
+      }
       return true;
     } catch (error) {
       showError(error.message);
@@ -493,7 +538,9 @@ const rememberDeletion = "daymark-google-delete";
 const accountNotices = {
   "google-signed-in": "Signed in with Google.",
   "google-linked": "Google is linked to your Daymark account.",
-  "google-in-use": "This Google account is already linked to another Daymark account.",
+  "google-in-use": "This Google account or its email is already associated with another Daymark account.",
+  "google-link-required": "An account already uses this email. Sign in to Daymark first, then choose Link Google in Settings.",
+  "google-verify-email": "Verify your email by creating a Daymark account, then choose Link Google in Settings.",
   "google-registration-closed": "New accounts are closed. Sign in to an existing Daymark account.",
   "google-expired": "This sign-in expired. Try again from Settings.",
   "google-cancelled": "Google sign-in cancelled.",
@@ -502,10 +549,24 @@ const accountNotices = {
   "account-deleted": "Your Daymark account and synced data were deleted.",
 };
 
-async function startGoogle(purpose) {
-  const { url } = await api("google/start", { purpose, account: account?.id });
+async function startGoogle(purpose, password) {
+  const { url } = await api("google/start", { purpose, account: account?.id, password });
   if (purpose === "delete") sessionStorage.setItem(rememberDeletion, account.id);
   location.assign(url);
+}
+
+function linkGoogleDialog() {
+  showDialog("Link Google", `<p>Confirm your Daymark password, then choose your Google account.</p>
+    <label class="field">Daymark password<input name="password" type="password" autocomplete="current-password" required autofocus></label>
+    ${dialogButtons("Continue to Google")}`, async (data) => {
+    try {
+      await startGoogle("link", data.get("password"));
+      return true;
+    } catch (error) {
+      showError(error.message);
+      return false;
+    }
+  });
 }
 
 async function clearDeletedAccount(id) {

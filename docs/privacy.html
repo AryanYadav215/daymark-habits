@@ -14,7 +14,7 @@
     <h2>Your workspace</h2>
     <p>Daymark saves your habits, goals, tasks, and tracker entries on your device. If you sign in on a Daymark sync server, it also stores your account and synced entries so they can follow you across devices. The hosted Daymark preview stores this data in SQLite on PythonAnywhere.</p>
     <h2>Sign-in and watch pairing</h2>
-    <p>Daymark accounts use a username and a password hash or a linked Google account identifier. Google handles Google sign-in and returns an identity for Daymark to verify. Daymark saves the Google account identifier for future sign-ins. Browser sessions and watch pairing use their own Daymark credentials. Daymark sends account and sync requests over HTTPS on the public site.</p>
+    <p>Daymark stores your username, verified sign-in email when added, and a password hash if you use a password. The configured email service receives your address to deliver a confirmation code when you request one. For Google sign-in, Google provides an account identifier and email address. Daymark saves the linked identifier for future sign-ins and may save an email verified by Google as your Daymark sign-in email. Browser sessions and watch pairing use their own Daymark credentials. Daymark sends account and sync requests over HTTPS on the public site.</p>
     <h2>Your choices</h2>
     <p>You can export a copy of your data, disconnect watches, or <a href="./delete-account.html">delete your Daymark account</a>. Deleting the account removes the synced workspace and linked credentials from the active database. Copies you previously exported or cached on other devices are managed on those devices.</p>
   </main>

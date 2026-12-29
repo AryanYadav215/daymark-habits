@@ -21,7 +21,8 @@ HASH_SLOTS = BoundedSemaphore(1)
 SCHEMA = """
     CREATE TABLE IF NOT EXISTS accounts (
       id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, salt BLOB NOT NULL,
-      password_hash BLOB NOT NULL, revision INTEGER NOT NULL DEFAULT 0, workspace TEXT NOT NULL
+      password_hash BLOB NOT NULL, revision INTEGER NOT NULL DEFAULT 0, workspace TEXT NOT NULL,
+      display_name TEXT
     ) STRICT;
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -44,6 +45,14 @@ SCHEMA = """
       verifier TEXT NOT NULL, nonce TEXT NOT NULL, purpose TEXT NOT NULL,
       account_id TEXT REFERENCES accounts(id) ON DELETE CASCADE, session_hash TEXT,
       expires INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS account_emails (
+      email TEXT PRIMARY KEY, account_id TEXT UNIQUE NOT NULL REFERENCES accounts(id) ON DELETE CASCADE
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS email_codes (
+      challenge_hash TEXT PRIMARY KEY, code_hash TEXT NOT NULL, email TEXT NOT NULL,
+      purpose TEXT NOT NULL, account_id TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+      expires INTEGER NOT NULL, attempts INTEGER NOT NULL
     ) STRICT;
 """
 
@@ -77,6 +86,9 @@ def initialize(path, wal=True):
     with closing(connect(path)) as connection:
         connection.execute("PRAGMA journal_mode = WAL" if wal else "PRAGMA journal_mode = DELETE")
         connection.executescript(SCHEMA)
+        with Store(connection).transaction():
+            if not any(column["name"] == "display_name" for column in connection.execute("PRAGMA table_info(accounts)")):
+                connection.execute("ALTER TABLE accounts ADD COLUMN display_name TEXT")
 
 
 class Store:
@@ -93,31 +105,89 @@ class Store:
             self.db.execute("ROLLBACK")
             raise
 
-    def register(self, username, password, workspace):
+    def start_email(self, challenge, code, email, purpose, account):
+        with self.transaction():
+            self.db.execute("DELETE FROM email_codes WHERE expires <= ?", (now(),))
+            self.db.execute("INSERT INTO email_codes VALUES (?, ?, ?, ?, ?, ?, 5)",
+                            (digest(challenge), digest(challenge + code), email, purpose, account, now() + 600_000))
+
+    def cancel_email(self, challenge):
+        self.db.execute("DELETE FROM email_codes WHERE challenge_hash = ?", (digest(challenge),))
+
+    def confirm_email(self, challenge, code, purpose, account=None):
+        row = self.db.execute(
+            """UPDATE email_codes SET attempts = attempts - 1
+               WHERE challenge_hash = ? AND purpose = ? AND account_id IS ? AND expires > ? AND attempts > 0
+               RETURNING email, code_hash""",
+            (digest(challenge), purpose, account, now()),
+        ).fetchone()
+        if row and compare_digest(row["code_hash"], digest(challenge + code)):
+            self.cancel_email(challenge)
+            return row["email"]
+        return None
+
+    def email_for(self, account):
+        row = self.db.execute("SELECT email FROM account_emails WHERE account_id = ?", (account,)).fetchone()
+        return row["email"] if row else None
+
+    def add_email(self, account, email):
+        return bool(self.db.execute("INSERT INTO account_emails VALUES (?, ?) ON CONFLICT DO NOTHING",
+                                    (email, account)).rowcount)
+
+    def attach_email(self, account, challenge, code):
+        with self.transaction():
+            email = self.confirm_email(challenge, code, "link", account)
+            if not email:
+                return "invalid-code"
+            return "linked" if self.add_email(account, email) else "email-in-use"
+
+    def register(self, username, password, workspace, challenge, code):
         salt = token_bytes(16)
         hashed = password_hash(password, salt)
         key = str(uuid4())
         saved = encode({**workspace, "demo": False})
         require(len(saved) <= 8_000_000)
-        result = self.db.execute(
-            """INSERT INTO accounts (id, username, salt, password_hash, workspace) VALUES (?, ?, ?, ?, ?)
-               ON CONFLICT (username) DO NOTHING""",
-            (key, username, salt, hashed, saved.decode()),
-        )
-        return {"id": key, "username": username} if result.rowcount else None
+        with self.transaction():
+            email = self.confirm_email(challenge, code, "register")
+            if not email:
+                return None, "invalid-code"
+            if self.db.execute("SELECT 1 FROM account_emails WHERE email = ?", (email,)).fetchone():
+                return None, "email-in-use"
+            self.db.execute(
+                """INSERT INTO accounts (id, username, display_name, salt, password_hash, workspace)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (key, "email:" + key, username, salt, hashed, saved.decode()),
+            )
+            self.add_email(key, email)
+            return {"id": key, "username": username}, None
 
-    def verify(self, username, password):
-        row = self.db.execute("SELECT id, salt, password_hash FROM accounts WHERE username = ?", (username,)).fetchone()
+    def password_matches(self, row, password):
         hashed = password_hash(password, row["salt"] if row else DUMMY_SALT)
-        matches = compare_digest(hashed, row["password_hash"] if row else DUMMY_HASH)
-        return {"id": row["id"], "username": username} if row and matches else None
+        return compare_digest(hashed, row["password_hash"] if row else DUMMY_HASH) and bool(row) and not row["google_only"]
+
+    def verify(self, identifier, password, by_email=False):
+        condition = "account_emails.email = ?" if by_email else "accounts.username = ?"
+        row = self.db.execute(
+            f"""SELECT id, COALESCE(display_name, username) AS name, salt, password_hash, google_only FROM accounts
+                LEFT JOIN account_emails ON id = account_emails.account_id
+                LEFT JOIN google_identities ON id = google_identities.account_id WHERE {condition}""",
+            (identifier,),
+        ).fetchone()
+        return {"id": row["id"], "username": row["name"]} if self.password_matches(row, password) else None
+
+    def verify_account(self, account, password):
+        row = self.db.execute(
+            """SELECT salt, password_hash, google_only FROM accounts
+               LEFT JOIN google_identities ON id = google_identities.account_id WHERE id = ?""", (account,),
+        ).fetchone()
+        return self.password_matches(row, password)
 
     def session(self, token, kind):
         return self.session_from_hash(digest(token), kind)
 
     def session_from_hash(self, token_hash, kind):
         return self.db.execute(
-            """SELECT account_id AS id, username, kind FROM sessions
+            """SELECT account_id AS id, COALESCE(display_name, username) AS username, kind FROM sessions
                JOIN accounts ON accounts.id = sessions.account_id WHERE token_hash = ? AND expires > ? AND kind = ?""",
             (token_hash, now(), kind),
         ).fetchone()
@@ -147,33 +217,49 @@ class Store:
 
     def google_account(self, subject):
         row = self.db.execute(
-            """SELECT id, username FROM accounts JOIN google_identities ON accounts.id = google_identities.account_id
+            """SELECT id, COALESCE(display_name, username) AS username FROM accounts
+               JOIN google_identities ON accounts.id = google_identities.account_id
                WHERE subject = ?""", (subject,),
         ).fetchone()
         return dict(row) if row else None
 
-    def sign_in_google(self, subject, registration):
+    def sign_in_google(self, subject, email, registration):
         with self.transaction():
             account = self.google_account(subject)
-            if account or not registration:
-                return account
+            if account:
+                return account, "google-signed-in"
+            if not registration:
+                return None, "google-registration-closed"
+            if not email:
+                return None, "google-verify-email"
+            if self.db.execute("SELECT 1 FROM account_emails WHERE email = ?", (email,)).fetchone():
+                return None, "google-link-required"
             account_id = str(uuid4())
-            username = "google-" + account_id.replace("-", "")[:20]
+            username = email.split("@", 1)[0][:32]
             self.db.execute(
-                "INSERT INTO accounts (id, username, salt, password_hash, workspace) VALUES (?, ?, ?, ?, ?)",
-                (account_id, username, token_bytes(16), token_bytes(32), encode(empty_workspace()).decode()),
+                """INSERT INTO accounts (id, username, display_name, salt, password_hash, workspace)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (account_id, "google:" + account_id, username, token_bytes(16), token_bytes(32),
+                 encode(empty_workspace()).decode()),
             )
+            self.add_email(account_id, email)
             self.db.execute("INSERT INTO google_identities VALUES (?, ?, 1)", (subject, account_id))
-            return {"id": account_id, "username": username}
+            return {"id": account_id, "username": username}, "google-signed-in"
 
-    def link_google(self, account, subject):
+    def link_google(self, account, subject, email):
         with self.transaction():
             existing = self.google_account(subject)
             if existing:
                 return existing["id"] == account
+            if email:
+                owner = self.db.execute("SELECT account_id FROM account_emails WHERE email = ?", (email,)).fetchone()
+                if owner and owner["account_id"] != account:
+                    return False
             result = self.db.execute(
                 "INSERT INTO google_identities VALUES (?, ?, 0) ON CONFLICT DO NOTHING", (subject, account),
             )
+            if result.rowcount and email:
+                self.add_email(account, email)
             return bool(result.rowcount)
 
     def delete_account(self, account):

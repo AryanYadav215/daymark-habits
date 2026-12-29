@@ -23,8 +23,12 @@ export function cachedAccount() {
 }
 
 export function rememberAccount(account) {
-  if (account) localStorage.setItem(activeAccount, JSON.stringify(account));
-  else localStorage.removeItem(activeAccount);
+  if (account) {
+    const { email, ...profile } = account;
+    localStorage.setItem(activeAccount, JSON.stringify(profile));
+  } else {
+    localStorage.removeItem(activeAccount);
+  }
 }
 
 export function accountTransaction(database, account, change) {

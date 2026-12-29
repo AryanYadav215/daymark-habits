@@ -22,13 +22,19 @@ To publish from a GitHub fork, enable Pages under **Settings → Pages**, select
 
 The GitHub Pages build and static ZIP run in device-only mode. To use one account on different devices, run the Daymark sync server, then open that server’s URL on each device and sign in. The web app and API are served from the same URL.
 
-- **Try locally:** run `python -m server` (or `py -3 -m server` on Windows) with Python 3.11 or newer. Open [localhost:4173](http://localhost:4173/#settings) and select **Create account**.
+- **Try locally:** run `python -m server` (or `py -3 -m server` on Windows) with Python 3.11 or newer. Open [localhost:4173](http://localhost:4173/#settings). Configure email delivery below to create a sync account.
 - **Host it:** point your WSGI host at `server/wsgi.py` or deploy the included Dockerfile. Set `DAYMARK_ORIGIN` to the exact public HTTPS origin and keep `DAYMARK_DB` on persistent storage. Docker serves port `4173` and expects a persistent volume at `/app/data`. Set `DAYMARK_REGISTRATION=closed` to close sign-ups after creating accounts.
 - **Move an existing workspace:** export a backup from GitHub Pages, then restore it while signed in on your sync server. When creating an account on the same Daymark server, you can also choose to copy that browser’s existing workspace.
 - **Phone and tablet:** open the server URL in Safari on iPhone/iPad or in your Android browser and add Daymark to the home screen. Sign in from the installed app. Entries made offline sync once the app is open and online again.
 - **Watches:** use **Settings → Pair watch** with the [watch clients](watch/README.md). **Open quick log** provides a compact browser view.
 
-Daymark uses IndexedDB for the local workspace and queues account edits until the server confirms them. A sync server operator controls the database. Accounts currently use usernames and passwords, with no email recovery workflow. Save your sign-in details and keep a JSON backup.
+Daymark uses IndexedDB for the local workspace and queues account edits until the server confirms them. A sync server operator controls the database.
+
+### Enable email sign-in
+
+Set `DAYMARK_SMTP_USER` to a sender mailbox address and `DAYMARK_SMTP_PASSWORD` to its SMTP credential in the server's private configuration. Daymark defaults to `smtp.gmail.com` over TLS on port 465. Other TLS relays can use `DAYMARK_SMTP_HOST` and `DAYMARK_SMTP_PORT`. For Gmail, use a dedicated sender mailbox with two-step verification and a [Google app password](https://support.google.com/accounts/answer/185833). Reload the server to enable confirmation-code delivery.
+
+Each verified email belongs to one account. Daymark compares email addresses without regard to case and keeps dots and plus tags as entered. Usernames are display names and may repeat. Existing users can still sign in with their original username and can add a verified email in **Settings → Add sign-in email**. Daymark currently has no email-based password reset. Save your sign-in details and keep a JSON backup.
 
 ### Enable Sign in with Google
 
@@ -36,7 +42,7 @@ Create a **Web application** OAuth client in the owner's Google Cloud project. S
 
 Install `server/requirements-google.txt` with the Python interpreter or virtual environment that runs the WSGI app. Configure `DAYMARK_GOOGLE_CLIENT_ID` and `DAYMARK_GOOGLE_CLIENT_SECRET` in the hosting environment, then reload the app. Keep the client secret in the host's private configuration. If the OAuth audience is in testing, add the Google accounts allowed to test.
 
-Existing users sign in with their username and choose **Settings → Link Google**. Once linked, they can use Google to open that same workspace on another device. Google and password sign-in use the same Daymark account table. See [Android distribution](android/README.md) for the phone app.
+Existing users sign in with their Daymark credentials and choose **Settings → Link Google**. Once linked, they can use Google to open that same workspace on another device. Daymark uses Google's account ID for sign-in and checks email for conflicts. A first-time Google signup can use a verified Gmail or Google Workspace address. For another address, create a verified email account first and then link Google. See [Android distribution](android/README.md) for the phone app.
 
 ### Deploy to alwaysdata
 
