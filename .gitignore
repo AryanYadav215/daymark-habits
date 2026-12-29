@@ -8,3 +8,6 @@ __pycache__/
 *.py[cod]
 /watch/apple/DaymarkWatch.xcodeproj/
 /watch/apple/Generated-Info.plist
+/android/.gradle/
+/android/**/build/
+/android/local.properties
