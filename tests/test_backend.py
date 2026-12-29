@@ -6,6 +6,7 @@ from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+from urllib.parse import urlencode
 from uuid import uuid4
 from wsgiref.util import setup_testing_defaults
 
@@ -28,6 +29,18 @@ def edit(command_type, **values):
 
 def drink():
     return edit("metric-edit", id="water", day=DAY, relative=True, amount=1)
+
+
+class FakeGoogle:
+    def authorization_url(self, state, nonce, verifier):
+        self.state = state
+        self.nonce = nonce
+        self.verifier = verifier
+        return "https://accounts.google.com/?state=" + state
+
+    def subject(self, code, nonce, verifier):
+        assert nonce == self.nonce and verifier == self.verifier
+        return "subject-" + code
 
 
 class SyncTest(unittest.TestCase):
@@ -142,6 +155,53 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["revision"], 1)
         self.assertEqual(result["snapshot"]["journal"][DAY]["water"], 4)
+
+    def google_start(self, intent, account=None, session=None):
+        status, headers, _ = self.api("google/start", {"purpose": intent, "account": account}, cookie=session)
+        self.assertEqual(status, 200)
+        self.assertIn("SameSite=Lax", headers["Set-Cookie"])
+        return headers["Set-Cookie"].split(";")[0]
+
+    def google_callback(self, flow, code):
+        path = "google/callback?" + urlencode({"state": self.google.state, "code": code})
+        return self.api(path, cookie=flow, origin="https://accounts.google.com")
+
+    def test_google_links_existing_workspace_and_rejects_callback_replay(self):
+        self.google = FakeGoogle()
+        self.app = create_app(self.path, ORIGIN, google=self.google)
+        account, desktop = self.register("existing", WORKSPACE)
+        flow = self.google_start("link", account, desktop)
+        self.assertIn("google-expired", self.google_callback(None, "first")[1]["Location"])
+        self.assertIn("google-linked", self.google_callback(flow, "first")[1]["Location"])
+        self.assertIn("google-expired", self.google_callback(flow, "first")[1]["Location"])
+        self.assertTrue(self.api("status", cookie=desktop)[2]["account"]["googleLinked"])
+
+        _, headers, _ = self.google_callback(self.google_start("sign-in"), "first")
+        handset = headers["Set-Cookie"].split(";")[0]
+        _, _, snapshot = self.api("sync", {"account": account, "batch": []}, cookie=handset)
+        self.assertEqual(snapshot["snapshot"]["habits"][0]["id"], "demo-habit")
+        other, session = self.register("separate")
+        notice = self.google_callback(self.google_start("link", other, session), "first")[1]["Location"]
+        self.assertIn("google-in-use", notice)
+
+    def test_google_account_deletion_requires_linked_identity_and_revokes_sessions(self):
+        self.google = FakeGoogle()
+        self.app = create_app(self.path, ORIGIN, google=self.google)
+        _, headers, _ = self.google_callback(self.google_start("sign-in"), "first")
+        session = headers["Set-Cookie"].split(";")[0]
+        account = self.api("status", cookie=session)[2]["account"]
+        self.assertFalse(account["passwordEnabled"])
+        self.assertIn("google-mismatch",
+                      self.google_callback(self.google_start("delete", account["id"], session), "different")[1]["Location"])
+        self.assertIn("account-deleted",
+                      self.google_callback(self.google_start("delete", account["id"], session), "first")[1]["Location"])
+        self.assertEqual(self.api("sync", {"account": account["id"], "batch": []}, cookie=session)[0], 401)
+
+    def test_password_account_deletion_checks_password(self):
+        account, session = self.register("first", WORKSPACE)
+        self.assertEqual(self.api("account/delete", {"account": account, "password": "incorrect password"}, cookie=session)[0], 401)
+        self.assertEqual(self.api("account/delete", {"account": account, "password": PASSWORD}, cookie=session)[0], 200)
+        self.assertEqual(self.api("login", {"username": "first", "password": PASSWORD})[0], 401)
 
 
 if __name__ == "__main__":

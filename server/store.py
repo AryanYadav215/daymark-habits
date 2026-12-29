@@ -11,7 +11,7 @@ from threading import BoundedSemaphore
 from time import time_ns
 from uuid import uuid4
 
-from .workspace import apply_command, require, validate
+from .workspace import apply_command, empty_workspace, require, validate
 
 SESSION_SECONDS = 60 * 86400
 DUMMY_SALT = token_bytes(16)
@@ -33,6 +33,16 @@ SCHEMA = """
     ) STRICT;
     CREATE TABLE IF NOT EXISTS pairing (
       code_hash TEXT PRIMARY KEY, account_id TEXT UNIQUE NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      expires INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS google_identities (
+      subject TEXT PRIMARY KEY, account_id TEXT UNIQUE NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      google_only INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS google_flows (
+      state_hash TEXT PRIMARY KEY, binding_hash TEXT NOT NULL,
+      verifier TEXT NOT NULL, nonce TEXT NOT NULL, purpose TEXT NOT NULL,
+      account_id TEXT REFERENCES accounts(id) ON DELETE CASCADE, session_hash TEXT,
       expires INTEGER NOT NULL
     ) STRICT;
 """
@@ -103,11 +113,71 @@ class Store:
         return {"id": row["id"], "username": username} if row and matches else None
 
     def session(self, token, kind):
+        return self.session_from_hash(digest(token), kind)
+
+    def session_from_hash(self, token_hash, kind):
         return self.db.execute(
             """SELECT account_id AS id, username, kind FROM sessions
                JOIN accounts ON accounts.id = sessions.account_id WHERE token_hash = ? AND expires > ? AND kind = ?""",
-            (digest(token), now(), kind),
+            (token_hash, now(), kind),
         ).fetchone()
+
+    def google_options(self, account):
+        identity = self.db.execute(
+            "SELECT google_only FROM google_identities WHERE account_id = ?", (account,)
+        ).fetchone()
+        return {"googleLinked": identity is not None, "passwordEnabled": not (identity and identity["google_only"])}
+
+    def start_google(self, state, binding, verifier, nonce, purpose, account, session):
+        stamp = now()
+        with self.transaction():
+            self.db.execute("DELETE FROM google_flows WHERE expires <= ? OR binding_hash = ?", (stamp, digest(binding)))
+            self.db.execute(
+                "INSERT INTO google_flows VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (digest(state), digest(binding), verifier, nonce, purpose, account,
+                 digest(session) if session else None, stamp + 300_000),
+            )
+
+    def take_google(self, state, binding):
+        return self.db.execute(
+            """DELETE FROM google_flows WHERE state_hash = ? AND binding_hash = ? AND expires > ?
+               RETURNING verifier, nonce, purpose, account_id, session_hash""",
+            (digest(state), digest(binding), now()),
+        ).fetchone()
+
+    def google_account(self, subject):
+        row = self.db.execute(
+            """SELECT id, username FROM accounts JOIN google_identities ON accounts.id = google_identities.account_id
+               WHERE subject = ?""", (subject,),
+        ).fetchone()
+        return dict(row) if row else None
+
+    def sign_in_google(self, subject, registration):
+        with self.transaction():
+            account = self.google_account(subject)
+            if account or not registration:
+                return account
+            account_id = str(uuid4())
+            username = "google-" + account_id.replace("-", "")[:20]
+            self.db.execute(
+                "INSERT INTO accounts (id, username, salt, password_hash, workspace) VALUES (?, ?, ?, ?, ?)",
+                (account_id, username, token_bytes(16), token_bytes(32), encode(empty_workspace()).decode()),
+            )
+            self.db.execute("INSERT INTO google_identities VALUES (?, ?, 1)", (subject, account_id))
+            return {"id": account_id, "username": username}
+
+    def link_google(self, account, subject):
+        with self.transaction():
+            existing = self.google_account(subject)
+            if existing:
+                return existing["id"] == account
+            result = self.db.execute(
+                "INSERT INTO google_identities VALUES (?, ?, 0) ON CONFLICT DO NOTHING", (subject, account),
+            )
+            return bool(result.rowcount)
+
+    def delete_account(self, account):
+        self.db.execute("DELETE FROM accounts WHERE id = ?", (account,))
 
     def issue(self, account, kind):
         stamp = now()

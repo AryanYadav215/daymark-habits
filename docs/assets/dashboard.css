@@ -147,3 +147,8 @@ button:active:not(:disabled) {transform:translateY(1px)}
   .page-header{flex-wrap:wrap;gap:9px}.header-actions{gap:5px}.badge{display:none}.toast{bottom:62px}.year{width:48%}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}.almanac:hover .landscape{transform:none}}
+.google-button { background: transparent; padding: 0; border: 0; border-radius: 24px; }
+.google-button img { display: block; }
+.policy { width: min(45rem, calc(100% - 2rem)); margin: 2rem auto; line-height: 1.65; }
+.policy h2 { margin-top: 1.25rem; }
+.policy a { color: var(--accent, #dfba81); }

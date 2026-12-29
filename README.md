@@ -30,6 +30,14 @@ The GitHub Pages build and static ZIP run in device-only mode. To use one accoun
 
 Daymark uses IndexedDB for the local workspace and queues account edits until the server confirms them. A sync server operator controls the database. Accounts currently use usernames and passwords, with no email recovery workflow. Save your sign-in details and keep a JSON backup.
 
+### Enable Sign in with Google
+
+Create a **Web application** OAuth client in the owner's Google Cloud project. Set the authorized redirect URI to your HTTPS origin followed by `/api/v1/google/callback`. For the hosted preview it is `https://aryanyadav215.pythonanywhere.com/api/v1/google/callback`.
+
+Install `server/requirements-google.txt` with the Python interpreter or virtual environment that runs the WSGI app. Configure `DAYMARK_GOOGLE_CLIENT_ID` and `DAYMARK_GOOGLE_CLIENT_SECRET` in the hosting environment, then reload the app. Keep the client secret in the host's private configuration. If the OAuth audience is in testing, add the Google accounts allowed to test.
+
+Existing users sign in with their username and choose **Settings → Link Google**. Once linked, they can use Google to open that same workspace on another device. Google and password sign-in use the same Daymark account table. See [Android distribution](android/README.md) for the phone app.
+
 ### Deploy to alwaysdata
 
 Upload or clone the repository into your account’s home directory, such as `/home/ACCOUNT/daymark`. Create a **Python WSGI** site in **Web → Sites** and set:

@@ -1,6 +1,7 @@
 FROM python:3.13-slim
 WORKDIR /app
-RUN pip install --no-cache-dir waitress==3.0.2 \
+COPY server/requirements-google.txt /tmp/requirements-google.txt
+RUN pip install --no-cache-dir waitress==3.0.2 -r /tmp/requirements-google.txt \
     && useradd --system --user-group daymark \
     && install -d -o daymark -g daymark /app/data
 COPY docs ./docs

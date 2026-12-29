@@ -23,6 +23,8 @@ let database;
 let account;
 let service = "checking";
 let registration = true;
+let googleAvailable = false;
+let browserSession = false;
 let syncText = "";
 let flight;
 let signingOut = false;
@@ -61,7 +63,7 @@ function render(keepFocus = false) {
     quick: () => quickView(state, today),
     week: () => weekView(state, today, offset),
     goals: () => goalsView(state),
-    settings: () => settingsView(state.demo, { account, service, registration, syncText }),
+    settings: () => settingsView(state.demo, { account, service, registration, googleAvailable, browserSession, syncText }),
   };
   content.innerHTML = pages[view]();
   const taskInput = document.querySelector("#add-task input");
@@ -300,6 +302,9 @@ document.addEventListener("click", (event) => {
     "sign-up": () => accountDialog(true),
     "sign-in": () => accountDialog(false),
     "sign-out": signOut,
+    "google-sign-in": () => startGoogle("sign-in").catch((error) => notice(error.message)),
+    "google-link": () => startGoogle("link").catch((error) => notice(error.message)),
+    "delete-account": deleteAccountDialog,
     "sync-now": () => syncAccount(),
     "pair-watch": () => watchCode(),
     "unpair-watches": () => confirmChange("Disconnect watches?", "This disconnects every watch paired to your account.", "Disconnect", async () => {
@@ -377,10 +382,15 @@ async function discoverSync() {
     if (status.version !== 1) throw new Error("Unknown sync service");
     service = "available";
     registration = status.registration;
+    googleAvailable = status.google === true;
+    browserSession = Boolean(status.account);
     if (status.account) {
       if (account?.id !== status.account.id) {
         rememberAccount(status.account);
         await useAccount(status.account);
+      } else {
+        account = status.account;
+        rememberAccount(status.account);
       }
       await syncAccount();
     } else if (account) {
@@ -445,7 +455,7 @@ function accountDialog(create) {
       });
       rememberAccount(result.account);
       await useAccount(result.account);
-      await syncAccount();
+      await discoverSync();
       return true;
     } catch (error) {
       showError(error.message);
@@ -469,12 +479,81 @@ async function signOut() {
     if (cachedAccount()?.id === active.id) rememberAccount(null);
     await accountTransaction(database, active.id, (current) => current.batch.length ? current : null);
     if (account?.id === active.id) await useAccount(null);
+    browserSession = false;
+    render(true);
     notice("Signed out on this device.");
   } catch (error) {
     notice(error.message);
   } finally {
     signingOut = false;
   }
+}
+
+const rememberDeletion = "daymark-google-delete";
+const accountNotices = {
+  "google-signed-in": "Signed in with Google.",
+  "google-linked": "Google is linked to your Daymark account.",
+  "google-in-use": "This Google account is already linked to another Daymark account.",
+  "google-registration-closed": "New accounts are closed. Sign in to an existing Daymark account.",
+  "google-expired": "This sign-in expired. Try again from Settings.",
+  "google-cancelled": "Google sign-in cancelled.",
+  "google-failed": "Google sign-in couldn’t finish. Try again from Settings.",
+  "google-mismatch": "Choose the Google account linked to this Daymark account.",
+  "account-deleted": "Your Daymark account and synced data were deleted.",
+};
+
+async function startGoogle(purpose) {
+  const { url } = await api("google/start", { purpose, account: account?.id });
+  if (purpose === "delete") sessionStorage.setItem(rememberDeletion, account.id);
+  location.assign(url);
+}
+
+async function clearDeletedAccount(id) {
+  if (cachedAccount()?.id === id) rememberAccount(null);
+  if (database) await accountTransaction(database, id, () => null);
+  if (account?.id === id) await useAccount(null);
+  browserSession = false;
+  render(true);
+}
+
+async function handleAccountResult() {
+  const url = new URL(location.href);
+  const result = url.searchParams.get("account_action");
+  if (!Object.hasOwn(accountNotices, result)) return;
+  url.searchParams.delete("account_action");
+  history.replaceState(null, "", url);
+  const deleteId = sessionStorage.getItem(rememberDeletion);
+  sessionStorage.removeItem(rememberDeletion);
+  if (result === "account-deleted" && deleteId) {
+    const status = await api("status").catch(() => null);
+    if (status && status.account?.id !== deleteId) await clearDeletedAccount(deleteId);
+  }
+  notice(accountNotices[result]);
+}
+
+function deleteAccountDialog() {
+  const active = account;
+  if (!active) return;
+  const googleOnly = active.passwordEnabled === false;
+  const confirm = googleOnly
+    ? '<p>Confirm with your linked Google account.</p>'
+    : '<label class="field">Daymark password<input name="password" type="password" autocomplete="current-password" required autofocus></label>';
+  showDialog("Delete Daymark account", `<p>This permanently deletes your synced habits, goals, daily logs, and watch connections. Export a backup first if you want a copy.</p>
+    ${confirm}${dialogButtons(googleOnly ? "Confirm with Google" : "Delete account")}`, async (data) => {
+    try {
+      if (googleOnly) {
+        await startGoogle("delete");
+        return true;
+      }
+      await api("account/delete", { account: active.id, password: data.get("password") });
+      await clearDeletedAccount(active.id);
+      notice(accountNotices["account-deleted"]);
+      return true;
+    } catch (error) {
+      showError(error.message);
+      return false;
+    }
+  });
 }
 
 async function watchCode() {
@@ -520,7 +599,7 @@ window.addEventListener("online", discoverSync);
 window.addEventListener("storage", (event) => {
   if (event.key === activeAccount) void useAccount(cachedAccount()).then(discoverSync);
 });
-void discoverSync();
+void handleAccountResult().finally(discoverSync);
 
 if ("serviceWorker" in navigator && isSecureContext) {
   navigator.serviceWorker.register("./sw.js").catch((error) => {

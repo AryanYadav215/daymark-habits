@@ -234,7 +234,8 @@ export function weekView({ habits }, today, offset) {
 
 export const goalsView = (state) => goalSection(state, true);
 
-export function settingsView(demo, { account, service, registration, syncText }) {
+export function settingsView(demo, { account, service, registration, googleAvailable, browserSession, syncText }) {
+  const googleSignIn = googleAvailable ? '<button class="google-button" type="button" data-action="google-sign-in"><img src="./assets/google-sign-in.png" width="180" height="40" alt="Sign in with Google"></button>' : "";
   return `<section class="panel settings" aria-labelledby="settings-title">
     <div class="panel-head"><h2 id="settings-title">Your workspace</h2></div>
     <div class="settings-block"><h3>Sync across devices</h3>
@@ -243,10 +244,15 @@ export function settingsView(demo, { account, service, registration, syncText })
           <button class="button ghost" data-action="sync-now">Sync now</button>
           <button class="button ghost" data-action="sign-in">Sign in again</button>
           <button class="button ghost" data-action="sign-out">Sign out</button>
-        </div>` : service === "available" ? `<p>Use the same account on your phone, tablet, computer, or watch.</p>
+          ${browserSession && googleAvailable && !account.googleLinked ? '<button class="button ghost" data-action="google-link">Link Google</button>' : ""}
+          ${!browserSession && account.googleLinked ? googleSignIn : ""}
+        </div>
+        ${browserSession && account.googleLinked ? '<p>Google is linked to your workspace.</p>' : ""}
+        ` : service === "available" ? `<p>Use the same account on your phone, tablet, computer, or watch.</p>
         <div class="row-actions">
           ${registration ? '<button class="button primary" data-action="sign-up">Create account</button>' : ""}
           <button class="button ghost" data-action="sign-in">Sign in</button>
+          ${googleSignIn}
         </div>` : `<p>${service === "checking" ? "Checking availability…" : service === "static" ? "Cloud accounts are available on a Daymark sync server." : "Connect to your sync server to sign in."}</p>`}
     </div>
     <div class="settings-block"><h3>Quick logging</h3>
@@ -266,6 +272,10 @@ export function settingsView(demo, { account, service, registration, syncText })
     ${demo ? `<div class="settings-block"><h3>Demo data</h3><p>Replace the sample workspace with a blank one.</p>
       <button class="button primary" data-action="fresh">Start fresh</button></div>` : ""}
     <div class="settings-block"><h3>About Daymark</h3><p>An open-source habit tracker designed to work offline.</p>
-      <a class="button ghost" href="${sourceUrl}">Source on GitHub ${icon("external")}</a></div>
+      <div class="row-actions">
+        <a class="button ghost" href="${sourceUrl}">Source on GitHub ${icon("external")}</a>
+        <a class="button ghost" href="./privacy.html">Privacy</a>
+        ${account && browserSession ? '<button class="button danger" data-action="delete-account">Delete account</button>' : ""}
+      </div></div>
   </section>`;
 }
