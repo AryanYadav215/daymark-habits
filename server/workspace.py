@@ -92,7 +92,15 @@ def validate(workspace):
     for goal in records(workspace.get("goals")):
         key = goal.get("id")
         require(is_id(key))
-        goals.append({"id": key, **goal_values(goal)})
+        result = {"id": key, **goal_values(goal)}
+        if "steps" in goal:
+            result["steps"] = []
+            for step in records(goal["steps"]):
+                title = step.get("text")
+                require(is_id(step.get("id")) and text(title, 80) and title and type(step.get("done")) is bool)
+                result["steps"].append({"id": step["id"], "text": title, "done": step["done"]})
+            unique([step["id"] for step in result["steps"]])
+        goals.append(result)
     goal_ids = [goal["id"] for goal in goals]
     unique(goal_ids)
 
@@ -129,12 +137,57 @@ def validate(workspace):
             require(is_id(task_id) and text(title, 80) and title and isinstance(done, bool))
             log["tasks"].append({"id": task_id, "text": title, "done": done})
         unique([task["id"] for task in log["tasks"]])
+        for field in ("reflection", "intention", "letter"):
+            if field in entry:
+                require(text(entry[field], 320))
+                log[field] = entry[field]
+        if "records" in entry:
+            log["records"] = [activity(item) for item in records(entry["records"])]
+            unique([item["id"] for item in log["records"]])
         journal[key] = log
     return {"schema": 1, "demo": workspace["demo"], "goals": goals, "habits": habits, "journal": journal}
 
 
 def find(items, key):
     return next((item for item in items if item["id"] == key), None)
+
+
+def activity(item):
+    key, title, kind = (item.get(field) for field in ("id", "text", "kind"))
+    require(is_id(key) and text(title, 80) and title and kind in ("workout", "meal", "supplement", "focus"))
+    result = {"id": key, "text": title, "kind": kind}
+    if "sets" in item:
+        sets = records(item["sets"])
+        require(kind == "workout" and item.get("unit") in ("kg", "lb") and 0 < len(sets) <= 30)
+        result.update(unit=item["unit"], sets=[workout_set(row) for row in sets])
+    return result
+
+
+def workout_set(row):
+    require(isinstance(row, dict))
+    reps, load, done = (row.get(field) for field in ("reps", "load", "done"))
+    require(type(reps) is int and 1 <= reps <= 999 and number(load, 0, 2000) and type(done) is bool)
+    return {"reps": reps, "load": load, "done": done}
+
+
+def capture(entry, items):
+    require(1 <= len(records(items)) <= 16)
+    for item in items:
+        key, title, kind = (item.get(field) for field in ("id", "text", "kind"))
+        require(is_id(key) and text(title, 80) and title and isinstance(kind, str))
+        if kind == "task":
+            if not find(entry["tasks"], key):
+                entry["tasks"].append({"id": key, "text": title, "done": False})
+        elif kind in TRACKERS:
+            amount = item.get("amount")
+            limit, step = TRACKERS[kind]
+            require(tracker_value(amount, limit, step) and amount > 0)
+            entry[kind] = min(limit, entry[kind] + amount)
+        else:
+            record = activity(item)
+            entries = entry.setdefault("records", [])
+            if not find(entries, key):
+                entries.append(record)
 
 
 def save_habit(state, command, key, day):
@@ -156,6 +209,34 @@ def save_habit(state, command, key, day):
 def edit_journal(state, command, kind, key, day):
     require(is_day(day))
     entry = state.setdefault("journal", {}).setdefault(day, empty_day())
+    if kind == "day-capture":
+        capture(entry, command.get("items"))
+        return
+    if kind == "journal-note":
+        value = command.get("text")
+        require(key in ("reflection", "intention", "letter") and text(value, 320))
+        entry[key] = value
+        return
+    if kind == "record-remove":
+        entry["records"] = [item for item in entry.get("records", []) if item["id"] != key]
+        return
+    if kind == "workout-set":
+        index = command.get("index")
+        require(type(index) is int and 0 <= index < 30)
+        row = workout_set(command.get("set"))
+        workout = find(entry.get("records", []), key)
+        if workout and index < len(workout.get("sets", [])):
+            workout["sets"][index] = row
+        return
+    if kind == "book-progress":
+        amount = command.get("amount")
+        require(type(amount) is int and 0 < amount <= 10000)
+        book = find(state["goals"], key)
+        if book and book["unit"] == "pages":
+            pages = max(0, min(amount, int(book["target"] - book["current"])))
+            book["current"] += pages
+            entry["reading"] = min(TRACKERS["reading"][0], entry["reading"] + pages)
+        return
     if kind == "metric-edit":
         require(key in TRACKERS)
         limit, step = TRACKERS[key]
@@ -198,6 +279,17 @@ def apply_command(state, command):
             state["goals"].append({"id": key, **values})
     elif kind == "habit-remove":
         state["habits"] = [habit for habit in state["habits"] if habit["id"] != key]
+    elif kind == "goal-step":
+        step_id, title, done = (command.get(field) for field in ("stepId", "text", "done"))
+        require(is_id(step_id) and text(title, 80) and title and type(done) is bool)
+        goal = find(state["goals"], key)
+        if goal:
+            steps = goal.setdefault("steps", [])
+            step = find(steps, step_id)
+            if step:
+                step["done"] = done
+            else:
+                steps.append({"id": step_id, "text": title, "done": done})
     elif kind == "goal-remove":
         state["goals"] = [goal for goal in state["goals"] if goal["id"] != key]
         for habit in state["habits"]:
@@ -213,7 +305,8 @@ def apply_command(state, command):
                 habit["logs"].append(day)
             elif not done and logged:
                 habit["logs"].remove(day)
-    elif kind in ("metric-edit", "task-add", "task-done", "task-remove"):
+    elif kind in ("metric-edit", "task-add", "task-done", "task-remove", "day-capture",
+                  "journal-note", "record-remove", "book-progress", "workout-set"):
         edit_journal(state, command, kind, key, day)
     else:
         raise InvalidWorkspace("Unknown edit")

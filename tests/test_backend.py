@@ -100,6 +100,30 @@ class SyncTest(unittest.TestCase):
         self.assertRegex(headers["Set-Cookie"], r"^__Host-daymark=.+HttpOnly; SameSite=Strict; Max-Age=\d+; Secure$")
         return data["account"]["id"], headers["Set-Cookie"].split(";")[0]
 
+    def test_field_journal_syncs_and_rejects_partial_captures(self):
+        account, desktop = self.register("journal")
+        _, headers, _ = self.api("login", {"identifier": "journal@example.test", "password": PASSWORD})
+        phone = headers["Set-Cookie"].split(";")[0]
+
+        def sync(edits, session):
+            return self.api("sync", {"account": account, "batch": edits}, cookie=session)
+
+        rows = [{"id": "drink", "kind": "water", "text": "2 glasses", "amount": 2},
+                {"id": "set", "kind": "workout", "text": "Bench press", "unit": "kg",
+                 "sets": [{"reps": 8, "load": 20, "done": False}]}]
+        first = edit("day-capture", id="capture", day=DAY, items=rows)
+        status, _, _ = sync([first], desktop)
+        self.assertEqual(status, 200)
+        done = {"reps": 7, "load": 22, "done": True}
+        self.assertEqual(sync([edit("workout-set", id="set", day=DAY, index=0, set=done)], phone)[0], 200)
+        bad = edit("day-capture", id="bad", day=DAY, items=[rows[0], {"kind": "invalid"}])
+        self.assertEqual(sync([bad], phone)[0], 400)
+        status, _, result = sync([first], desktop)
+        self.assertEqual(status, 200)
+        entry = result["snapshot"]["journal"][DAY]
+        self.assertEqual(entry["water"], 2)
+        self.assertEqual(entry["records"][0]["sets"], [done])
+
     def test_paired_watch_and_two_browsers_share_one_workspace(self):
         account, desktop = self.register("planner", WORKSPACE)
         _, headers, profile = self.api("login", {"identifier": "planner@example.test", "password": PASSWORD})
