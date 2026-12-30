@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.aryanyadav215.daymark",
+      "sha256_cert_fingerprints": [
+        "BA:B1:14:D4:CB:29:1C:92:28:4E:4A:3F:68:D0:47:C9:FD:FD:96:64:F2:E8:FA:F3:86:36:9B:C4:25:0A:C9:D9"
+      ]
+    }
+  }
+]

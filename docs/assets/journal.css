@@ -193,3 +193,16 @@ dialog {background:#f8f6eb;color:var(--ink)}
     100% {transform:none}
   }
 }
+
+.android-download a:not(.button) {color:var(--primary)}
+.android-download-hero {
+  margin-top:12px;padding:clamp(20px,5vw,44px);border-radius:6px;
+  background:linear-gradient(90deg,#12342bf5,#12342baa),url("./alpine.webp") center/cover;
+  color:#fff6df;
+}
+.android-download-hero h1 {margin:8px 0}
+.android-download-hero .row-actions {margin-top:18px}
+.android-download-hero .row-actions span {font:12px var(--mono)}
+.android-download ol {padding-inline-start:24px}
+.android-download li+li,.android-download>p,.android-download details {margin-top:10px}
+.android-download code {display:block;overflow-wrap:anywhere}

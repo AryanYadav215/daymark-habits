@@ -424,6 +424,7 @@ export function progressView(state, today, offset, {activitySync, browserSession
         ${activitySync && browserSession ? '<button class="button primary" data-action="manage-activity">Manage trackers</button>'
           : '<a class="text-button" href="#settings">Open sync settings</a>'}
         <a class="button ghost" href="./downloads/daymark-site-activity.zip" download>Download extension ZIP</a>
+        <a class="button ghost" href="./android.html">Get the Android app</a>
         <button class="button ghost" data-action="usage-import">Import browser activity</button>
         <button class="text-button" data-action="usage-setup">Extension setup</button>
         <input id="site-usage-input" type="file" accept=".json,application/json" hidden>
@@ -456,6 +457,10 @@ export function settingsView(demo, { account, service, registration, googleAvail
           <button class="button ghost" data-action="sign-in">Sign in</button>
           ${googleSignIn}
         </div>` : `<p>${service === "checking" ? "Checking availability…" : service === "static" ? "Cloud accounts are available on a Daymark sync server." : "Connect to your sync server to sign in."}</p>`}
+    </div>
+    <div class="settings-block"><h3>Android app</h3>
+      <p>Install Daymark directly on your Android phone or tablet.</p>
+      <div class="row-actions"><a class="button ghost" href="./android.html">Get the Android app</a></div>
     </div>
     <div class="settings-block"><h3>Quick logging</h3>
       <p>Check off habits and log water from a smaller screen.</p>

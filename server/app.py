@@ -32,6 +32,7 @@ MIME = {
     ".webmanifest": "application/manifest+json",
     ".json": "application/json",
     ".zip": "application/zip",
+    ".apk": "application/vnd.android.package-archive",
 }
 SECURITY_HEADERS = [
     ("X-Content-Type-Options", "nosniff"),
@@ -147,7 +148,7 @@ def static_file(route, method):
     if not asset.is_relative_to(WEB_ROOT) or asset.suffix not in MIME or not asset.is_file():
         raise HttpError(404, "Page not found.")
     headers = [("Content-Type", MIME[asset.suffix]), ("Cache-Control", "no-cache")]
-    if asset.suffix == ".zip":
+    if asset.suffix in (".zip", ".apk"):
         headers.append(("Content-Disposition", "attachment"))
     return 200, headers, asset.read_bytes()
 

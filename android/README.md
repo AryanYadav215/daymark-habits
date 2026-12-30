@@ -2,6 +2,10 @@
 
 The Android app opens the hosted Daymark tracker as a Trusted Web Activity. It uses the phone's browser for Google sign-in and uses the same Daymark account as the web and watch apps.
 
+## Install from Daymark
+
+Open the [Android download page](https://aryanyadav215.pythonanywhere.com/android.html) on your phone. Website releases use the owner's app signing key. If you installed a debug preview, export a backup if needed and uninstall the preview before installing the website release. Later website updates can be installed over this release using the same signing key.
+
 ## Sync app time
 
 1. Sign in on a Daymark server that supports activity pairing and open **Progress → Manage trackers → Pair Android**.
@@ -15,15 +19,17 @@ YouTube, Instagram, Instagram Lite, Khan Academy, Coursera, Moodle, Udemy, and D
 Open this directory in Android Studio with Android SDK 37 and Gradle 9.5, or run from this directory with Gradle installed:
 
 ```sh
-gradle :app:assembleDebug :app:bundleRelease
+gradle :app:assembleDebug :app:assembleRelease :app:bundleRelease
 ```
 
 The debug APK is for installing on a test phone. Generate a signed release app bundle with Android Studio when the owner has selected a Play upload key. The application ID is `io.github.aryanyadav215.daymark`, and the release targets Android API 36.
 
+For website releases, sign the release APK with the existing Daymark app signing key, verify it with `apksigner verify --print-certs`, and publish it under `docs/downloads/`. Update the filename, version, and SHA-256 checksum in `docs/android.html`. Keep private keys outside the repository.
+
 ## Google Play setup
 
-1. Create Daymark under the owner's [Play Console account](https://play.google.com/console/), enable Play App Signing, and upload the signed bundle to a test track.
-2. Copy the **app signing key certificate** SHA-256 fingerprint from **App integrity**. On the Daymark server, put the Digital Asset Links statement below in `docs/.well-known/assetlinks.json`. Use the Play certificate for a Play-installed build. The debug APK can still open the site in a browser tab before that association is in place.
+1. Create Daymark under the owner's [Play Console account](https://play.google.com/console/). Use the existing website app signing key when enrolling in Play App Signing so that Play can update website installations. Sign the bundle sent to Play with the separate upload key.
+2. Compare the **app signing key certificate** SHA-256 fingerprint from **App integrity** with `docs/.well-known/assetlinks.json`. The certificate identifies the installed app and lets Android verify its association with the website. Do not add the upload or debug certificate.
 
 ```json
 [

@@ -2,7 +2,7 @@
 
 Daymark is an open-source habit tracker with a daily checklist, a weekly check-in grid, and personal goals. It runs as a static website. The first visit opens a sample workspace you can explore or replace with a blank one.
 
-[Open Daymark](https://aryanyadav215.pythonanywhere.com/) · [Device-only demo](https://aryanyadav215.github.io/daymark-habits/)
+[Open Daymark](https://aryanyadav215.pythonanywhere.com/) · [Download for Android](https://aryanyadav215.pythonanywhere.com/android.html) · [Device-only demo](https://aryanyadav215.github.io/daymark-habits/)
 
 - Schedule habits on specific days, log them, and review your current streaks.
 - Plan tasks and log water, sleep, and pages read for each day. Use the date arrows or a bar in the weekly chart to reopen a previous day's log.
