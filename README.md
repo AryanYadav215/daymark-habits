@@ -9,6 +9,7 @@ Daymark is an open-source habit tracker with a daily checklist, a weekly check-i
 - Set numeric goals, update progress, and link habits to the goals they support.
 - Choose **Plan or log a sentence** to sort activities and timed tasks on your device. Review the categories before saving. An entry such as “Squats 3×8 at 20 kg” creates three editable sets. The training map highlights the muscle groups Daymark recognizes.
 - Add a book to the reading shelf to track its pages, add milestones under Goals, and use **This week → Replay week** to review check-ins and write a reflection.
+- Use **Progress** to see site time, completed lessons, reading, and habits by week. The optional [Daymark Site Activity extension](browser-extension/README.md) measures time on selected websites. You can also log app time and lessons manually.
 - Build a single offline HTML file with `python tools/portable.py`. Open `outputs/daymark.html` in a modern browser. Data stays in that browser’s storage. Use JSON export and restore to carry entries to another device.
 - Open the site in a supported browser and use its **Install app** or **Add to Home Screen** menu. Daymark works offline after the app finishes caching on the first visit.
 - Use **Settings → Export backup** to download your workspace as JSON. Choose **Restore backup** to move it to another browser, device, or host. Restoring replaces the current workspace.

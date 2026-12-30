@@ -125,6 +125,25 @@ dialog {background:#f8f6eb;color:var(--ink)}
 .field textarea {font:inherit;line-height:1.6;width:100%;resize:vertical;padding:9px}
 .capture-row {display:grid;grid-template-columns:1.8fr 1fr;gap:10px}.form-error {color:#963719!important}
 .toast {background:#173e30;color:#fff8dd}
+.progress-report {margin-bottom:18px}
+.progress-totals {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0 18px 15px;border-block:1px solid var(--stroke)}
+.progress-totals div {padding:14px 10px;border-inline-end:1px solid var(--stroke)}
+.progress-totals div:last-child {border-inline-end:0}
+.progress-totals dt {font:600 10px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.progress-totals dd {font:clamp(22px,4vw,38px)/1.1 var(--serif);margin:5px 0 0}
+.usage-chart {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;list-style:none;margin:0;padding:0 18px 18px}
+.usage-chart li {display:grid;grid-template-rows:auto 100px auto;gap:5px;justify-items:center;font:12px var(--mono);text-align:center}
+.usage-chart li>div {display:flex;align-items:end;width:100%;background:#e4e9da;border-radius:3px;overflow:hidden}
+.usage-chart i {display:block;width:100%;height:var(--value);background:#527758}
+.usage-chart li[aria-current=date] i {background:#b54426}
+.progress-details {display:grid;grid-template-columns:1.35fr 1fr;gap:18px}
+.site-breakdown {list-style:none;margin:0;padding:0 18px 14px}
+.site-breakdown li {display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--stroke);padding:8px 0;overflow-wrap:anywhere}
+.site-breakdown li small {display:block;color:var(--muted);margin-top:3px}
+.activity-sources p,.activity-sources .row-actions {margin:0 18px 13px}
+.activity-sources p {font-size:13px;line-height:1.5;color:var(--muted)}
+.usage-steps {margin:0;padding-left:23px;color:var(--ink);font-size:14px;line-height:1.5}
+.usage-steps li+li {margin-top:8px}
 .button.icon-only:hover,.metric-footer button:hover:not(:disabled) {background:#b4c7ad55}
 .empty {padding-top:6px}.text-button {color:#335e47}
 :focus-visible {outline-color:#c65c2c}
@@ -139,6 +158,12 @@ dialog {background:#f8f6eb;color:var(--ink)}
   .day-chip {min-height:48px}.metrics {gap:7px}
   .metric h2 {font-size:9px}.panel-head {padding:14px 15px 11px}
   .agenda-days {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .progress-details {grid-template-columns:1fr;gap:12px}
+  .progress-totals {grid-template-columns:repeat(2,1fr)}
+  .progress-totals div:nth-child(2) {border-inline-end:0}
+  .progress-totals div:nth-child(-n+2) {border-bottom:1px solid var(--stroke)}
+  .usage-chart {padding-inline:12px;gap:4px}
+  .usage-chart li {font-size:10px;grid-template-rows:auto 76px auto}
   .intention-line {margin:9px 0}.capture-row {grid-template-columns:1.6fr 1fr}
 }
 @media (prefers-reduced-motion:no-preference) {

@@ -100,6 +100,24 @@ class SyncTest(unittest.TestCase):
         self.assertRegex(headers["Set-Cookie"], r"^__Host-daymark=.+HttpOnly; SameSite=Strict; Max-Age=\d+; Secure$")
         return data["account"]["id"], headers["Set-Cookie"].split(";")[0]
 
+    def test_site_activity_merges_repeated_exports_and_can_be_removed(self):
+        account, cookie = self.register("activity", WORKSPACE)
+        row = {"device": str(uuid4()), "day": DAY, "site": "youtube.com", "seconds": 120, "lessons": 0}
+
+        def sync(*edits):
+            return self.api("sync", {"account": account, "batch": list(edits)}, cookie=cookie)
+
+        self.assertEqual(sync(edit("site-usage-import", id="activity", rows=[row]))[0], 200)
+        updated = {**row, "seconds": 180}
+        status, _, snapshot = sync(edit("site-usage-import", id="activity", rows=[updated]),
+                                   edit("site-usage-import", id="activity", rows=[row]))
+        self.assertEqual(status, 200)
+        self.assertEqual(snapshot["snapshot"]["siteUsage"], [updated])
+        self.assertEqual(sync(edit("site-usage-import", id="activity", rows=[{**row, "site": "youtube.com/watch"}]))[0], 400)
+        status, _, snapshot = sync(edit("site-usage-remove", id="activity", site="youtube.com"))
+        self.assertEqual(status, 200)
+        self.assertEqual(snapshot["snapshot"]["siteUsage"], [])
+
     def test_field_journal_syncs_and_rejects_partial_captures(self):
         account, desktop = self.register("journal")
         _, headers, _ = self.api("login", {"identifier": "journal@example.test", "password": PASSWORD})

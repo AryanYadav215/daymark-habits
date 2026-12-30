@@ -3,6 +3,7 @@ import {
   streak, WEEKDAYS, weekOf,
 } from "./model.mjs";
 import { categories, muscleGroup, taskTime } from "./capture.mjs";
+import { duration, summarizeUsage } from "./site-usage.mjs";
 
 const shapes = {
   today: '<rect x="3.5" y="5.5" width="17" height="15" rx="2"/><path d="M7 3v5m10-5v5M4 10h16m-11 5h6"/>',
@@ -16,6 +17,7 @@ const shapes = {
   edit: '<path d="m13 6 5 5m-13 3-1 5 5-1 10-10-4-4z"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  progress: '<path d="M4 4v16h16M8 15l4-5 3 2 5-7"/>',
   book: '<path d="M12 6c-3-2-6-2-9-1v13c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zm0 0v13"/>',
   drop: '<path d="M12 3c3 4 6.5 7.5 6.5 11A6.5 6.5 0 1 1 5.5 14C5.5 10.5 9 7 12 3Z"/><path d="M9 14c0 1.5.8 2.5 2 3"/>',
   spark: '<path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/>',
@@ -24,7 +26,7 @@ const shapes = {
   right: '<path d="m9.5 6 6 6-6 6"/>',
 };
 
-const mainViews = { today: "Today", week: "This week", goals: "Goals", settings: "Settings" };
+const mainViews = { today: "Today", week: "This week", progress: "Progress", goals: "Goals", settings: "Settings" };
 export const views = { ...mainViews, quick: "Quick log" };
 export const sourceUrl = "https://github.com/AryanYadav215/daymark-habits";
 
@@ -49,7 +51,7 @@ export function sidebar(demo, account) {
 }
 
 export function header(view, today, demo, day = today) {
-  const action = view === "settings" || view === "quick" ? "" : view === "goals" ? "goal" : "habit";
+  const action = { today:"habit", week:"habit", goals:"goal" }[view];
   return `
     <div><h1>${view === "today" ? "Field journal" : views[view]}</h1></div>
     <div class="header-actions">
@@ -58,6 +60,7 @@ export function header(view, today, demo, day = today) {
         <button data-action="day-today" title="Return to today">${day === today ? "Today" : fromKey(day).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</button>
         <button data-action="day-next" aria-label="Next day" ${day === today ? "disabled" : ""}>${icon("right")}</button></div>` : ""}
       ${demo ? '<a class="badge" href="#settings">Demo data</a>' : ""}
+      ${view === "progress" ? '<button class="button primary" data-action="usage-add">Log activity</button>' : ""}
       ${action ? `<button class="button primary" data-action="edit-${action}">${icon("plus")} Add ${action}</button>` : ""}
     </div>`;
 }
@@ -333,6 +336,49 @@ export function goalsView(state, today) {
   return goalSection(state, true) + bookshelf(state) + `<section class="panel reflection"><div class="panel-head"><h2>Letter to December ${year}</h2>
     <button class="text-button" data-action="letter" data-key="${key}">Write ↗</button></div>
     <p>${escape(dayEntry(state,key).letter || "What would you like your future self to remember?")}</p></section>`;
+}
+
+export function progressView(state, today, offset) {
+  const week = weekOf(today,offset);
+  const {totals, lessons, sites} = summarizeUsage(state.siteUsage ?? [],week);
+  const time = totals.reduce((sum,seconds) => sum + seconds,0);
+  const days = week.filter((key) => key <= today);
+  const habitCount = days.reduce((sum,day) => sum + dayProgress(state.habits,day).done,0);
+  const pages = days.reduce((sum,day) => sum + dayEntry(state,day).reading,0);
+  const max = Math.max(...totals,1);
+  return `<section class="panel progress-report" aria-labelledby="progress-title">
+    <div class="panel-head">
+      <div><h2 id="progress-title">Weekly activity</h2><p>${formatRange(week)}</p></div>
+      <div class="week-controls">
+        <button class="button icon-only" data-action="prev-week" aria-label="Previous week">${icon("left")}</button>
+        <button class="button icon-only" data-action="next-week" aria-label="Next week" ${offset === 0 ? "disabled" : ""}>${icon("right")}</button>
+      </div>
+    </div>
+    <dl class="progress-totals"><div><dt>Site time</dt><dd>${escape(duration(time))}</dd></div>
+      <div><dt>Lessons logged</dt><dd>${lessons}</dd></div>
+      <div><dt>Habit check-ins</dt><dd>${habitCount}</dd></div>
+      <div><dt>Pages read</dt><dd>${pages}</dd></div></dl>
+    <ul class="usage-chart" aria-label="Site time by day">${totals.map((seconds,i) => `<li ${week[i] === today ? 'aria-current="date"' : ""}>
+      <span>${escape(duration(seconds))}</span><div><i style="--value:${seconds / max * 100}%"></i></div>
+      <strong>${WEEKDAYS[i][1]}</strong></li>`).join("")}</ul>
+  </section>
+  <div class="progress-details">
+    <section class="panel"><div class="panel-head"><h2>Time by site</h2></div>
+      ${sites.length ? `<ul class="site-breakdown">${sites.map((row) => `<li><div><strong>${escape(row.site)}</strong>
+        <small>${escape(duration(row.seconds))}${row.lessons ? ` · ${row.lessons} ${row.lessons === 1 ? "lesson" : "lessons"}` : ""}</small></div>
+        <button class="button icon-only" data-action="usage-remove" data-key="${escape(row.site)}" aria-label="Remove activity for ${escape(row.site)}">${icon("close")}</button></li>`).join("")}</ul>`
+        : '<p class="empty">There’s no site activity for this week yet.</p>'}
+    </section>
+    <section class="panel activity-sources" aria-labelledby="sources-title"><div class="panel-head"><h2 id="sources-title">Add activity from other apps</h2></div>
+      <p>Use Daymark Site Activity in Chrome or Edge to measure time on YouTube, Instagram, or a learning site you choose. Import the daily totals here.</p>
+      <div class="row-actions">
+        <button class="button ghost" data-action="usage-import">Import browser activity</button>
+        <button class="text-button" data-action="usage-setup">Extension setup</button>
+        <input id="site-usage-input" type="file" accept=".json,application/json" hidden>
+      </div>
+      <p>Use Log activity for mobile app time or completed lessons.</p>
+    </section>
+  </div>`;
 }
 
 export function settingsView(demo, { account, service, registration, googleAvailable, emailAvailable, browserSession, syncText }) {

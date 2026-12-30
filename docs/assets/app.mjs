@@ -6,7 +6,8 @@ import { openStore, transact } from "./storage.mjs";
 import { applyCommand } from "./commands.mjs";
 import { categories, parseSentence, quantity, workoutSets } from "./capture.mjs";
 import { acceptSync, accountTransaction, activeAccount, api, cachedAccount, nextBatch, projectAccount, rememberAccount } from "./sync.mjs";
-import { escape, goalsView, header, icon, navigation, quickView, settingsView, sidebar, todayView, views, weekView } from "./view.mjs";
+import { escape, goalsView, header, icon, navigation, progressView, quickView, settingsView, sidebar, todayView, views, weekView } from "./view.mjs";
+import { readUsage, siteHost } from "./site-usage.mjs";
 
 const nav = document.querySelector("#nav");
 const main = document.querySelector("#main");
@@ -68,6 +69,7 @@ function render(keepFocus = false) {
     today: () => todayView(state, today, selectedDay ?? today, trainingSide),
     quick: () => quickView(state, today),
     week: () => weekView(state, today, offset),
+    progress: () => progressView(state, today, offset),
     goals: () => goalsView(state,today),
     settings: () => settingsView(state.demo, { account, service, registration, googleAvailable, emailAvailable, browserSession, syncText }),
   };
@@ -247,6 +249,45 @@ async function importBackup(input) {
   }
 }
 
+async function importSiteUsage(input) {
+  const file = input.files[0];
+  input.value = "";
+  if (!file) return;
+  try {
+    if (file.size > 1_500_000) throw new Error("File too large");
+    const payload = JSON.parse(await file.text());
+    const rows = payload?.format === "daymark-site-usage-v1" && readUsage(payload.rows);
+    if (!rows?.length) throw new Error("Missing activity");
+    const sites = [...new Set(rows.map((row) => row.site))].sort();
+    const where = account ? "These totals will sync to your signed-in devices." : "These totals will be saved in this browser.";
+    const active = account?.id;
+    confirmChange("Import browser activity?", `Import totals for ${sites.length} ${sites.length === 1 ? "site" : "sites"} across ${new Set(rows.map((row) => row.day)).size} days. ${where}`,
+      "Import totals", () => {
+        if (account?.id !== active) { showError("Your workspace changed. Select the file again."); return false; }
+        return update({type:"site-usage-import",id:uuid(),rows}, "Browser activity imported.");
+      });
+  } catch {
+    notice("Choose a Daymark Site Activity export with saved totals.");
+  }
+}
+
+function addSiteUsage() {
+  showDialog("Log activity", `
+    <label class="field">Website<input name="site" list="usage-sites" required maxlength="253" autofocus placeholder="youtube.com"></label>
+    <datalist id="usage-sites"><option value="youtube.com"><option value="instagram.com"><option value="khanacademy.org"><option value="coursera.org"></datalist>
+    <label class="field">Date<input type="date" name="day" value="${dateKey()}" max="${dateKey()}" required></label>
+    <div class="field-pair"><label class="field">Minutes<input type="number" name="minutes" min="0" max="1440" step="1" value="0" required></label>
+    <label class="field">Lessons completed<input type="number" name="lessons" min="0" max="1000" step="1" value="0" required></label></div>
+    ${dialogButtons("Save activity")}`, (data) => {
+    const site = siteHost(data.get("site"));
+    if (!site) { showError("Enter a website domain, such as youtube.com."); return false; }
+    const row = {device:crypto.randomUUID(), day:data.get("day"), site,
+      seconds:Number(data.get("minutes"))*60, lessons:Number(data.get("lessons"))};
+    if (!readUsage([row]) || row.day > dateKey()) { showError("Enter minutes or lessons for today or an earlier date."); return false; }
+    return update({type:"site-usage-import",id:uuid(), rows:[row]}, "Activity logged.");
+  });
+}
+
 function changeDay(day) {
   if (day > today) return;
   taskDraft = "";
@@ -422,6 +463,15 @@ document.addEventListener("click", (event) => {
   if (!button || button.disabled) return;
   const { action, id, key } = button.dataset;
   const actions = {
+    "usage-add": addSiteUsage,
+    "usage-setup": () => showDialog("Connect a browser", `<ol class="usage-steps">
+      <li>Download the <a href="https://github.com/AryanYadav215/daymark-habits">Daymark source</a> and extract it.</li>
+      <li>Open chrome://extensions or edge://extensions. Enable Developer mode, choose Load unpacked, and select the browser-extension folder.</li>
+      <li>Open Daymark Site Activity from the Extensions menu and choose which sites to track.</li>
+      <li>Choose Export for Daymark in the extension, then import that file here.</li></ol>${dialogButtons("Done")}`, () => true),
+    "usage-import": () => document.querySelector("#site-usage-input").click(),
+    "usage-remove": () => confirmChange("Remove site activity?", `Remove all saved dates for ${escape(key)} from this workspace.`, "Remove totals",
+      () => update({type:"site-usage-remove",id:uuid(),site:key}, "Site activity removed.")),
     capture: () => captureDay(selectedDay ?? today),
     "plan-day": () => captureDay(key, true),
     letter: () => writeNote("letter", key),
@@ -493,6 +543,7 @@ document.addEventListener("click", (event) => {
 
 document.addEventListener("change", (event) => {
   if (event.target.id === "backup-input") importBackup(event.target);
+  if (event.target.id === "site-usage-input") importSiteUsage(event.target);
 });
 
 editor.addEventListener("submit", async (event) => {

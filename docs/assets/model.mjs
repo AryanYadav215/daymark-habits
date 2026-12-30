@@ -1,4 +1,5 @@
 import { validWorkout } from "./capture.mjs";
+import { readUsage } from "./site-usage.mjs";
 
 export const WEEKDAYS = [
   [1, "Mon", "Monday"], [2, "Tue", "Tuesday"], [3, "Wed", "Wednesday"],
@@ -218,5 +219,7 @@ export function readBackup(value) {
       journal[key] = day;
     }
   }
-  return { schema: 1, demo: value.demo, habits, goals, journal };
+  const usage = readUsage(value.siteUsage === undefined ? [] : value.siteUsage);
+  if (usage === null) return null;
+  return { schema: 1, demo: value.demo, habits, goals, journal, ...(value.siteUsage === undefined ? {} : {siteUsage:usage}) };
 }

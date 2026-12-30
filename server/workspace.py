@@ -7,6 +7,9 @@ TRACKERS = {"water": (100, 1), "sleep": (24, 0.5), "reading": (10000, 1)}
 KINDS = ("movement", "reading", "water", "routine")
 ID_PATTERN = re.compile(r"[a-zA-Z0-9-]{1,80}")
 DATE_PATTERN = re.compile(r"[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}")
+SITE_PATTERN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}")
+DEVICE_PATTERN = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
+MAX_USAGE_ROWS = 3000
 
 
 class InvalidWorkspace(ValueError):
@@ -56,6 +59,25 @@ def records(items):
 
 def unique(values):
     require(len(set(values)) == len(values))
+
+
+def site_host(value):
+    return (isinstance(value, str) and len(value) <= 253 and not value.startswith("www.")
+            and SITE_PATTERN.fullmatch(value) is not None)
+
+
+def read_usage(items):
+    require(len(records(items)) <= MAX_USAGE_ROWS)
+    rows = {}
+    for row in items:
+        device, day, site, seconds, lessons = (row.get(k) for k in ("device", "day", "site", "seconds", "lessons"))
+        require(isinstance(device, str) and DEVICE_PATTERN.fullmatch(device) and is_day(day) and site_host(site)
+                and type(seconds) is int and 0 <= seconds <= 86400
+                and type(lessons) is int and 0 <= lessons <= 1000 and (seconds or lessons))
+        key = (device, day, site)
+        require(key not in rows)
+        rows[key] = {"device": device, "day": day, "site": site, "seconds": seconds, "lessons": lessons}
+    return rows
 
 
 def empty_workspace():
@@ -145,7 +167,10 @@ def validate(workspace):
             log["records"] = [activity(item) for item in records(entry["records"])]
             unique([item["id"] for item in log["records"]])
         journal[key] = log
-    return {"schema": 1, "demo": workspace["demo"], "goals": goals, "habits": habits, "journal": journal}
+    result = {"schema": 1, "demo": workspace["demo"], "goals": goals, "habits": habits, "journal": journal}
+    if "siteUsage" in workspace:
+        result["siteUsage"] = list(read_usage(workspace["siteUsage"]).values())
+    return result
 
 
 def find(items, key):
@@ -268,7 +293,23 @@ def apply_command(state, command):
     if kind == "workspace-restore":
         return validate(command.get("data"))
     require(is_id(key))
-    if kind == "habit-save":
+    if kind == "site-usage-import":
+        incoming = read_usage(command.get("rows"))
+        require(bool(incoming))
+        rows = read_usage(state.get("siteUsage", []))
+        for row_key, row in incoming.items():
+            previous = rows.get(row_key)
+            if previous:
+                row["seconds"] = max(previous["seconds"], row["seconds"])
+                row["lessons"] = max(previous["lessons"], row["lessons"])
+            rows[row_key] = row
+        require(len(rows) <= MAX_USAGE_ROWS)
+        state["siteUsage"] = list(rows.values())
+    elif kind == "site-usage-remove":
+        site = command.get("site")
+        require(site_host(site))
+        state["siteUsage"] = [row for row in state.get("siteUsage", []) if row["site"] != site]
+    elif kind == "habit-save":
         save_habit(state, command, key, day)
     elif kind == "goal-save":
         values = goal_values(command)

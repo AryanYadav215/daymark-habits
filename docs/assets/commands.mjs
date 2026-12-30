@@ -1,5 +1,6 @@
 import { changeSchedule, dayEntry, metrics, readBackup, WEEKDAYS } from "./model.mjs";
 import { validWorkout, validSet } from "./capture.mjs";
+import { mergeUsage, readUsage, siteHost } from "./site-usage.mjs";
 
 const id = (value) => typeof value === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(value);
 const day = (value) => typeof value === "string" && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)
@@ -13,6 +14,17 @@ export function applyCommand(state, command) {
 }
 
 const commands = {
+  "site-usage-import"(state, {rows}) {
+    const incoming = readUsage(rows);
+    if (!incoming?.length) throw new Error("Invalid site activity");
+    state.siteUsage = mergeUsage(state.siteUsage ?? [], incoming);
+    return state;
+  },
+  "site-usage-remove"(state, {site}) {
+    if (typeof site !== "string" || !site || siteHost(site) !== site) throw new Error("Invalid site");
+    state.siteUsage = (state.siteUsage ?? []).filter((row) => row.site !== site);
+    return state;
+  },
   "day-capture"(state, {day: keyDay, items}) {
     if (!Array.isArray(items) || !items.length || items.length > 16) throw new Error("Invalid entry");
     return journalEdit(state, keyDay, (entry) => {
