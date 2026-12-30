@@ -1,6 +1,7 @@
 package io.github.aryanyadav215.daymark;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -9,6 +10,7 @@ import android.os.Build;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -38,15 +40,19 @@ public final class UsageActivity extends Activity {
         stack.setPadding(margin,margin,margin,margin);
         scroll.addView(stack);
         setContentView(scroll);
+        if (Build.VERSION.SDK_INT >= 30) {
+            scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+                var edges = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                stack.setPadding(margin + edges.left, margin + edges.top, margin + edges.right, margin + edges.bottom);
+                return insets;
+            });
+        }
 
         TextView heading = text("Daymark app activity",26);
         if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         text("Share daily foreground time for the apps you choose with your Daymark account.",16);
         permissionStatus = text("",14);
-        button("Open Usage Access settings", () -> {
-            try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
-            catch (ActivityNotFoundException error) { status.setText("Open Usage Access from Android Settings."); }
-        });
+        button("Enable app activity sync", this::enableActivitySync);
         text("Choose apps",19);
         for (String[] app : UsageSync.APPS) {
             CheckBox box = new CheckBox(this);
@@ -77,13 +83,14 @@ public final class UsageActivity extends Activity {
                     if (UsageSync.isPaired(this)) code.setText("");
                     status.setText(result);
                     update();
-                    if (UsageSync.isPaired(this) && UsageSync.hasAccess(this)) sync();
+                    if (UsageSync.isPaired(this) && UsageSync.hasAccess(this)) sync(true);
                 }));
         });
-        sync = button("Sync app time now",this::sync);
+        sync = button("Sync app time now", () -> sync(true));
         stop = button("Stop account sync", () -> {
             UsageSyncJob.cancel(this);
-            preferences.edit().remove("token").remove("device").remove("pairedAt").remove("synced").apply();
+            preferences.edit().remove("activityConsent").remove("token").remove("device")
+                .remove("pairedAt").remove("synced").apply();
             status.setText("Stopped. Disconnect this tracker in Daymark to revoke its access immediately.");
             update();
         });
@@ -95,24 +102,56 @@ public final class UsageActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         update();
-        if (UsageSync.isPaired(this) && UsageSync.hasAccess(this)) sync();
+        if (UsageSync.hasConsent(this) && UsageSync.isPaired(this) && UsageSync.hasAccess(this)) {
+            UsageSyncJob.schedule(this);
+            sync(false);
+        }
+    }
+
+    private void enableActivitySync() {
+        if (UsageSync.hasConsent(this)) {
+            openUsageAccess();
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Sync app activity?")
+            .setMessage("Daymark uses Android Usage Access to measure foreground time for apps you select. "
+                + "It sends each selected service, date, and total time to the Daymark server you pair, "
+                + "including in the background when Daymark is closed. You can stop syncing here at any time.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Agree and continue", (dialog, choice) -> {
+                preferences.edit().putBoolean("activityConsent", true).apply();
+                update();
+                if (!UsageSync.hasAccess(this)) openUsageAccess();
+                else if (UsageSync.isPaired(this)) {
+                    UsageSyncJob.schedule(this);
+                    sync(true);
+                }
+            })
+            .show();
+    }
+
+    private void openUsageAccess() {
+        try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
+        catch (ActivityNotFoundException error) { status.setText("Open Usage Access from Android Settings."); }
     }
 
     private void update() {
+        boolean consent = UsageSync.hasConsent(this);
         boolean access = UsageSync.hasAccess(this);
-        permissionStatus.setText(access ? "Usage Access is on." : "Usage Access is off.");
-        pair.setEnabled(!busy);
-        sync.setEnabled(!busy && access && UsageSync.isPaired(this));
-        stop.setEnabled(!busy && UsageSync.isPaired(this));
+        permissionStatus.setText(!consent ? "App activity sync is off." : access ? "Usage Access is on." : "Usage Access is off.");
+        pair.setEnabled(!busy && consent);
+        sync.setEnabled(!busy && consent && access && UsageSync.isPaired(this));
+        stop.setEnabled(!busy && (consent || UsageSync.isPaired(this)));
         server.setEnabled(!busy);
         code.setEnabled(!busy);
     }
 
-    private void sync() {
+    private void sync(boolean force) {
         if (busy) return;
         busy = true;
         update();
-        UsageSync.submit(this,true,result -> runOnUiThread(() -> {
+        UsageSync.submit(this,force,result -> runOnUiThread(() -> {
             busy = false;
             if (isFinishing() || isDestroyed()) return;
             if (result != null) status.setText(result);

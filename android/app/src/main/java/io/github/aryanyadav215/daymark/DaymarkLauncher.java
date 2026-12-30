@@ -8,7 +8,7 @@ import com.google.androidbrowserhelper.trusted.LauncherActivity;
 public final class DaymarkLauncher extends LauncherActivity {
     @Override public void onCreate(Bundle instance) {
         super.onCreate(instance);
-        if (UsageSync.isPaired(this)) {
+        if (UsageSync.hasConsent(this) && UsageSync.isPaired(this)) {
             UsageSyncJob.schedule(this);
             UsageSync.submit(this, false, null);
         }

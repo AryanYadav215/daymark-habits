@@ -6,7 +6,7 @@ The Android app opens the hosted Daymark tracker as a Trusted Web Activity. It u
 
 1. Sign in on a Daymark server that supports activity pairing and open **Progress → Manage trackers → Pair Android**.
 2. Long-press the Daymark icon and select **App activity sync**, or use the Android settings link in the pairing dialog. Enter the server address and one-time code.
-3. Choose the apps to track and grant Android **Usage Access** to Daymark. **Sync app time now** sends the available totals. Daymark also checks on app launch and schedules a network job roughly every 15 minutes while Android permits background work.
+3. Select **Enable app activity sync**, review Daymark’s disclosure, and grant Android **Usage Access**. Choose the apps to track and complete pairing. **Sync app time now** sends the available totals. Daymark also checks on app launch and schedules a network job roughly every 15 minutes while Android permits background work. Existing trackers need to confirm the disclosure once after upgrading to 1.1.1.
 
 YouTube, Instagram, Instagram Lite, Khan Academy, Coursera, Moodle, Udemy, and Duolingo are available. Daymark shares daily foreground seconds for the selected apps with the paired server. Android only retains recent usage events. Progress can show the browser and Android contributions for the same service. Disconnecting a tracker in Daymark immediately revokes its upload credential. Turning off Usage Access prevents new app readings.
 

@@ -50,6 +50,10 @@ final class UsageSync {
         return settings(context).contains("token");
     }
 
+    static boolean hasConsent(Context context) {
+        return settings(context).getBoolean("activityConsent", false);
+    }
+
     static boolean hasAccess(Context context) {
         AppOpsManager operations = context.getSystemService(AppOpsManager.class);
         int mode = Build.VERSION.SDK_INT >= 29
@@ -60,6 +64,10 @@ final class UsageSync {
 
     static void pair(Context context, String address, String code, Consumer<String> done) {
         executor.execute(() -> {
+            if (!hasConsent(context)) {
+                done.accept("Enable app activity sync first.");
+                return;
+            }
             try {
                 URL url = new URL(address);
                 if (!"https".equals(url.getProtocol()) || url.getHost().isEmpty() || url.getUserInfo() != null ||
@@ -84,6 +92,10 @@ final class UsageSync {
                 if (!preferences.contains("pairedAt") || !sameServer || !device.equals(tracker)) {
                     update.putLong("pairedAt",System.currentTimeMillis());
                 }
+                if (!hasConsent(context)) {
+                    done.accept("App activity sync was turned off.");
+                    return;
+                }
                 update.apply();
                 UsageSyncJob.schedule(context);
                 done.accept("Paired. Choose apps and enable Usage Access.");
@@ -105,6 +117,7 @@ final class UsageSync {
 
     private static String send(Context context, boolean force) {
         SharedPreferences preferences = settings(context);
+        if (!hasConsent(context)) return "Enable app activity sync first.";
         String token = preferences.getString("token",null);
         if (token == null) return "Pair your Daymark account first.";
         if (!hasAccess(context)) return "Turn on Usage Access to sync app time.";
@@ -150,9 +163,11 @@ final class UsageSync {
                     if (seconds > 0) rows.put(new JSONObject().put("day",day.getKey()).put("site",service.getKey()).put("seconds",seconds));
                 }
             }
-            if (!token.equals(preferences.getString("token",null))) return null;
+            if (!hasConsent(context) || !token.equals(preferences.getString("token",null))) return null;
             request(preferences.getString("origin",""),"upload",new JSONObject().put("rows",rows),token);
-            preferences.edit().putLong("synced",now).apply();
+            if (hasConsent(context) && token.equals(preferences.getString("token",null))) {
+                preferences.edit().putLong("synced",now).apply();
+            }
             return "App activity synced.";
         } catch (ServerError error) {
             if (error.status == 401 && token.equals(preferences.getString("token",null))) preferences.edit().remove("token").apply();

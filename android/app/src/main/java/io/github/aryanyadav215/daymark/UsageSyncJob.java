@@ -11,6 +11,7 @@ public final class UsageSyncJob extends JobService {
     private static final int JOB = 2451;
 
     static void schedule(Context context) {
+        if (!UsageSync.hasConsent(context) || !UsageSync.isPaired(context)) return;
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
         if (scheduler.getPendingJob(JOB) != null) return;
         scheduler.schedule(new JobInfo.Builder(JOB,new ComponentName(context,UsageSyncJob.class))
@@ -25,7 +26,7 @@ public final class UsageSyncJob extends JobService {
     }
 
     @Override public boolean onStartJob(JobParameters params) {
-        if (!UsageSync.isPaired(this)) return false;
+        if (!UsageSync.hasConsent(this) || !UsageSync.isPaired(this)) return false;
         UsageSync.submit(this,false, ignored -> jobFinished(params,false));
         return true;
     }
