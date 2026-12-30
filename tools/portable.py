@@ -37,6 +37,8 @@ def build(output):
         source = re.sub(r'from "\./([\w-]+)\.mjs"', r'from "daymark/\1"', source)
         for page in ("privacy", "delete-account"):
             source = source.replace(f"./{page}.html", f"https://aryanyadav215.github.io/daymark-habits/{page}.html")
+        source = source.replace("./downloads/daymark-site-activity.zip",
+                                "https://aryanyadav215.pythonanywhere.com/downloads/daymark-site-activity.zip")
         modules["daymark/" + path.stem] = data_uri("text/javascript", source.encode("utf-8"))
     scripts = '<script type="importmap">' + json.dumps({"imports": modules}) + '</script>\n'
     scripts += '<script type="module">import "daymark/app";</script>'

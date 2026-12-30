@@ -31,6 +31,7 @@ MIME = {
     ".webp": "image/webp",
     ".webmanifest": "application/manifest+json",
     ".json": "application/json",
+    ".zip": "application/zip",
 }
 SECURITY_HEADERS = [
     ("X-Content-Type-Options", "nosniff"),
@@ -145,7 +146,10 @@ def static_file(route, method):
     asset = (WEB_ROOT / (route.lstrip("/") or "index.html")).resolve()
     if not asset.is_relative_to(WEB_ROOT) or asset.suffix not in MIME or not asset.is_file():
         raise HttpError(404, "Page not found.")
-    return 200, [("Content-Type", MIME[asset.suffix]), ("Cache-Control", "no-cache")], asset.read_bytes()
+    headers = [("Content-Type", MIME[asset.suffix]), ("Cache-Control", "no-cache")]
+    if asset.suffix == ".zip":
+        headers.append(("Content-Disposition", "attachment"))
+    return 200, headers, asset.read_bytes()
 
 
 def checked_origin(origin):

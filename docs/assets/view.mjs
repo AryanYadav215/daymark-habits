@@ -383,6 +383,7 @@ export function progressView(state, today, offset, {activitySync, browserSession
       <div class="row-actions">
         ${activitySync && browserSession ? '<button class="button primary" data-action="manage-activity">Manage trackers</button>'
           : '<a class="text-button" href="#settings">Open sync settings</a>'}
+        <a class="button ghost" href="./downloads/daymark-site-activity.zip" download>Download extension ZIP</a>
         <button class="button ghost" data-action="usage-import">Import browser activity</button>
         <button class="text-button" data-action="usage-setup">Extension setup</button>
         <input id="site-usage-input" type="file" accept=".json,application/json" hidden>

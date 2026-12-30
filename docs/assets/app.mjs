@@ -501,10 +501,12 @@ document.addEventListener("click", (event) => {
     },
     "usage-add": addSiteUsage,
     "usage-setup": () => showDialog("Connect a browser", `<ol class="usage-steps">
-      <li>Download the <a href="https://github.com/AryanYadav215/daymark-habits">Daymark source</a> and extract it.</li>
-      <li>Open chrome://extensions or edge://extensions. Enable Developer mode, choose Load unpacked, and select the browser-extension folder.</li>
+      <li>On your computer, download the extension ZIP from Progress and extract it.</li>
+      <li>Open <code>chrome://extensions</code> or <code>edge://extensions</code>. Enable <strong>Developer mode</strong>, choose <strong>Load unpacked</strong>, and select the extracted <code>browser-extension</code> folder.</li>
       <li>Open Daymark Site Activity from the Extensions menu and choose which sites to track.</li>
-      <li>Choose Export for Daymark in the extension, then import that file here.</li></ol>${dialogButtons("Done")}`, () => true),
+      ${activitySync && browserSession
+        ? "<li>In Progress, open <strong>Manage trackers → Pair browser</strong>. Enter this server’s address and the code in the extension’s <strong>Account sync</strong> settings.</li>"
+        : "<li>Choose <strong>Export for Daymark</strong> in the extension, then import that file here. For automatic sync, sign in on a Daymark sync server.</li>"}</ol>${dialogButtons("Done")}`, () => true),
     "usage-import": () => document.querySelector("#site-usage-input").click(),
     "usage-remove": () => confirmChange("Remove site activity?", `Remove all saved dates for ${escape(key)} from this workspace.`, "Remove totals",
       () => update({type:"site-usage-remove",id:uuid(),site:key}, "Site activity removed.")),
