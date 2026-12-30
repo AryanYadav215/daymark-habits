@@ -84,18 +84,35 @@ function habitRow(habit, today, goals) {
   </div>`;
 }
 
-function weeklyCard(habits, today) {
+function dayStrip(habits, today, selectedDay) {
+  return `<div class="day-strip" role="group" aria-label="Choose a day">
+    ${weekOf(selectedDay).map((key, index) => {
+      const { done, total, percent } = dayProgress(habits, key);
+      const upcoming = key > today;
+      return `<button class="day-chip" type="button" data-action="select-day" data-key="${key}"
+        aria-label="${formatDay(key)}, ${upcoming ? "upcoming" : `${done} of ${total} habits complete`}"
+        aria-pressed="${key === selectedDay}" ${key === today ? 'aria-current="date"' : ""} ${upcoming ? "disabled" : ""}>
+        <span aria-hidden="true">${WEEKDAYS[index][1]}</span><strong aria-hidden="true">${Number(key.slice(-2))}</strong>
+        <span class="day-chip-progress" aria-hidden="true" style="--value:${upcoming ? 0 : percent}%"></span>
+      </button>`;
+    }).join("")}
+  </div>`;
+}
+
+function weeklyCard(habits, today, selectedDay) {
   const week = weekOf(today);
   const progress = week.map((key) => dayProgress(habits, key));
   const completed = progress.reduce((sum, day, index) => sum + (week[index] <= today ? day.done : 0), 0);
   return `<section class="panel" aria-labelledby="snapshot-title">
-    <div class="panel-head"><h2 id="snapshot-title">Weekly snapshot</h2><a class="text-button" href="#week">View week</a></div>
+    <div class="panel-head"><div><h2 id="snapshot-title">Weekly snapshot</h2><p>${formatRange(week)}</p></div>
+      <a class="text-button" href="#week">View week</a></div>
     <div class="week-card-body">
       <div class="week-stat"><strong>${completed}</strong><span>check-ins this week</span></div>
       <div class="chart">${week.map((key, index) => {
         const { percent, done, total } = progress[index];
         return `<button class="chart-day ${key === today ? "is-today" : ""}" data-action="inspect-day" data-key="${key}" ${key > today ? "disabled" : ""}
-          title="${formatDay(key)} · ${done}/${total}" aria-label="View ${formatDay(key)}, ${key > today ? "upcoming" : `${done} of ${total} habits`}">
+          aria-pressed="${key === selectedDay}" title="${formatDay(key)} · ${done}/${total}"
+          aria-label="View ${formatDay(key)}, ${key > today ? "upcoming" : `${done} of ${total} habits`}">
           <span class="chart-track" aria-hidden="true"><span class="chart-fill" style="--value:${key > today ? 0 : percent}"></span></span>
           <span aria-hidden="true">${WEEKDAYS[index][1]}</span>
         </button>`;
@@ -172,24 +189,25 @@ export function quickView(state, day) {
   </section>`;
 }
 
-export function todayView(state, today) {
+export function todayView(state, today, selectedDay = today) {
   const { habits, goals } = state;
-  const { due, done, total, percent } = dayProgress(habits, today);
-  const entry = dayEntry(state, today);
-  const date = fromKey(today);
+  const { due, done, total, percent } = dayProgress(habits, selectedDay);
+  const entry = dayEntry(state, selectedDay);
+  const date = fromKey(selectedDay);
   const year = date.getFullYear();
   const start = Date.UTC(year, 0, 1);
   const ordinal = (Date.UTC(year, date.getMonth(), date.getDate()) - start) / 86400000 + 1;
   const length = (Date.UTC(year + 1, 0, 1) - start) / 86400000;
   const unscheduled = habits.filter((habit) => !due.includes(habit));
   return `
-    <div class="opening"><section class="almanac" aria-label="${formatDay(today)}">
+    <div class="opening"><section class="almanac" aria-label="${formatDay(selectedDay)}">
       <div class="landscape" aria-hidden="true"></div>
       <p class="almanac-weekday">${date.toLocaleDateString("en-US", {weekday:"long"})} <span>·</span> ${year}</p>
       <h2>${date.toLocaleDateString("en-US", {month:"short", day:"numeric"})}</h2>
       <div class="year"><div><span>Year progress</span><strong>${Math.round(ordinal / length * 100)}%</strong></div>
       <progress max="${length}" value="${ordinal}" aria-label="Year progress"></progress>
       <small>Day ${ordinal} of ${length}</small></div>
+      ${dayStrip(habits, today, selectedDay)}
     </section>${planner(entry)}</div>
     <div class="metrics">${Object.keys(metrics).map((id) => metricCard(id, entry)).join("")}</div>
     <div class="dashboard">
@@ -197,13 +215,13 @@ export function todayView(state, today) {
         <section class="panel" aria-labelledby="habit-title">
           <div class="panel-head"><div><h2 id="habit-title">Habit check-in</h2>
           <p>${done} of ${total} complete</p></div><span class="mini-ring" style="--progress:${percent}%">${percent}%</span></div>
-          ${due.length ? `<div class="habit-list">${due.map((habit) => habitRow(habit, today, goals)).join("")}</div>`
-            : '<p class="empty">Nothing on the list today. <button class="text-button" data-action="edit-habit">Add a habit</button></p>'}
+          ${due.length ? `<div class="habit-list">${due.map((habit) => habitRow(habit, selectedDay, goals)).join("")}</div>`
+            : '<p class="empty">No habits scheduled for this day. <button class="text-button" data-action="edit-habit">Add a habit</button></p>'}
           ${unscheduled.length ? '<p class="empty"><a class="text-button" href="#week">See all habits in your week</a></p>' : ""}
         </section>
         ${goalSection(state)}
       </div>
-      <div class="stack">${weeklyCard(habits, today)}${streakCard(habits, today)}</div>
+      <div class="stack">${weeklyCard(habits, today, selectedDay)}${streakCard(habits, today)}</div>
     </div>`;
 }
 

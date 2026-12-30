@@ -56,6 +56,27 @@ h1 {font:500 clamp(29px,3.3vw,42px)/1.15 var(--serif);letter-spacing:-.046em}
 .year progress::-webkit-progress-bar {background:#504951;border-radius:4px}
 .year progress::-webkit-progress-value {background:var(--sand);border-radius:4px}
 .year progress::-moz-progress-bar {background:var(--sand)}
+.day-strip {
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;
+  width:100%;margin:17px 0 0;padding:5px;
+  border:1px solid #e5d9e543;border-radius:12px;background:#151520ba;
+}
+.day-chip {
+  display:grid;justify-items:center;gap:3px;min-width:0;padding:5px 2px;
+  border:1px solid transparent;border-radius:7px;background:transparent;color:#ede6eb;
+}
+.day-chip > span:first-child {font:10px/1 var(--mono);color:#c6b9c7}
+.day-chip strong {font:600 16px/1.15 var(--serif)}
+.day-chip:hover:not(:disabled) {background:#ffffff1c}
+.day-chip[aria-pressed=true] {background:#efd6a7;border-color:#fff3db;color:#282027}
+.day-chip[aria-pressed=true] > span:first-child {color:#59473c}
+.day-chip[aria-current=date]:not([aria-pressed=true]) {border-color:#e8c89b8c}
+.day-chip:disabled {opacity:.58}
+.day-chip-progress {
+  display:block;width:min(24px,75%);height:2px;border-radius:4px;
+  background:linear-gradient(90deg,currentColor var(--value),transparent var(--value)),#c0a9c843;
+}
+.day-chip[aria-pressed=true] .day-chip-progress {background:linear-gradient(90deg,#6f496d var(--value),#a670804a var(--value))}
 .planner {display:flex;flex-direction:column}
 .tasks {padding:0 18px;flex:1; overflow:auto;max-height:152px}
 .task {display:flex;align-items:center;border-bottom:1px solid #ffffff09}
@@ -145,6 +166,7 @@ button:active:not(:disabled) {transform:translateY(1px)}
   .metric-footer{flex-wrap:wrap}.segments{flex-basis:100%;margin:0 0 4px}.metric-footer button{flex:1;height:29px}
   .metric{padding:12px 9px}.metric h2{font-size:9px;letter-spacing:.04em;gap:4px}.metric h2 .icon{width:12px}
   .page-header{flex-wrap:wrap;gap:9px}.header-actions{gap:5px}.badge{display:none}.toast{bottom:62px}.year{width:48%}
+  .day-strip{gap:3px;padding:4px}.day-chip{min-height:44px;align-content:center}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}.almanac:hover .landscape{transform:none}}
 .google-button { background: transparent; padding: 0; border: 0; border-radius: 24px; }

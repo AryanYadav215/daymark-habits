@@ -60,7 +60,7 @@ function render(keepFocus = false) {
   footer.innerHTML = sidebar(state.demo, account);
   pageHeader.innerHTML = header(view, today, state.demo, selectedDay ?? today);
   const pages = {
-    today: () => todayView(state, selectedDay ?? today),
+    today: () => todayView(state, today, selectedDay ?? today),
     quick: () => quickView(state, today),
     week: () => weekView(state, today, offset),
     goals: () => goalsView(state),
@@ -242,6 +242,7 @@ async function importBackup(input) {
 }
 
 function changeDay(day) {
+  if (day > today) return;
   taskDraft = "";
   selectedDay = day === today ? null : day;
   render(true);
@@ -286,7 +287,12 @@ document.addEventListener("click", (event) => {
   if (!button || button.disabled) return;
   const { action, id, key } = button.dataset;
   const actions = {
-    "inspect-day": () => changeDay(key),
+    "select-day": () => changeDay(key),
+    "inspect-day": () => {
+      changeDay(key);
+      content.querySelector('.day-chip[aria-pressed="true"]')?.focus({ preventScroll: true });
+      main.scrollIntoView({ block: "start" });
+    },
     "day-prev": () => changeDay(shift(selectedDay ?? today, -1)),
     "day-next": () => changeDay(shift(selectedDay ?? today, 1)),
     "day-today": () => changeDay(today),
