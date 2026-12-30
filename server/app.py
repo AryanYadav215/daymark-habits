@@ -194,6 +194,7 @@ def verify_email_result(result):
 def create_app(path, origin, behind_proxy=False, registration=True, wal=True, google=None, email_delivery=None):
     origin = checked_origin(origin)
     secure = origin.startswith("https:")
+    security_headers = SECURITY_HEADERS + ([("Strict-Transport-Security", "max-age=31536000")] if secure else [])
     cookie_name = "__Host-daymark" if secure else "daymark"
     google_cookie_name = "__Host-daymark-google"
     initialize(path, wal=wal)
@@ -378,10 +379,12 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
         if method == "GET" and endpoint == "google/callback":
             return google_callback(environ, db)
         request_origin = environ.get("HTTP_ORIGIN")
+        ip = environ.get("REMOTE_ADDR", "")
+        if behind_proxy and environ.get("HTTP_X_FORWARDED_FOR"):
+            ip = environ["HTTP_X_FORWARDED_FOR"].rsplit(",", 1)[-1].strip()
         if method == "POST" and endpoint in ("activity/claim", "activity/upload"):
             if request_origin and request_origin != origin and not re.fullmatch(r"chrome-extension://[a-p]{32}", request_origin):
                 raise HttpError(403, "Open Daymark or its companion app.")
-            ip = environ.get("REMOTE_ADDR", "")
             if endpoint == "activity/claim":
                 rate.check("activity-claim:" + ip, 15)
                 rate.check("activity-claim:global", 120)
@@ -412,15 +415,12 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
             raise HttpError(403, "Open Daymark directly to use sync.")
         token, kind = tokens(environ, cookie_name)
         account = db.session(token, kind) if token else None
-        ip = environ.get("REMOTE_ADDR", "")
-        if behind_proxy and environ.get("HTTP_X_FORWARDED_FOR"):
-            ip = environ["HTTP_X_FORWARDED_FOR"].rsplit(",", 1)[-1].strip()
 
         if method == "GET" and endpoint == "status":
             profile = ({"id": account["id"], "username": account["username"], "email": db.email_for(account["id"]),
                         **db.google_options(account["id"])}
                        if account and kind == "browser" else None)
-            return json_response(200, {"version": 1, "registration": registration, "account": profile,
+            return json_response(200, {"version": 1, "registration": registration and bool(google or email_delivery), "account": profile,
                                        "google": bool(google), "email": bool(email_delivery), "activitySync": True})
         if method == "POST" and endpoint == "email/start":
             return start_email(environ, db, kind, account, ip)
@@ -493,7 +493,7 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
 
         rate.check("sync:" + key, 180)
         try:
-            return json_response(200, db.sync(key, edits(body.get("batch"))))
+            return json_response(200, db.sync(key, edits(body.get("batch")), body.get("knownRevision")))
         except InvalidWorkspace as error:
             raise HttpError(400, "Unable to apply workspace changes.") from error
 
@@ -513,7 +513,7 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
             LOGGER.exception("Daymark request failed")
             status, headers, body = json_response(500, {"error": "Daymark could not finish the request."})
         start_response(f"{status} {HTTPStatus(status).phrase}",
-                       [*SECURITY_HEADERS, *headers, ("Content-Length", str(len(body)))])
+                       [*security_headers, *headers, ("Content-Length", str(len(body)))])
         return [] if method == "HEAD" else [body]
 
     return application

@@ -2,7 +2,7 @@
 
 Daymark is an open-source habit tracker with a daily checklist, a weekly check-in grid, and personal goals. It runs as a static website. The first visit opens a sample workspace you can explore or replace with a blank one.
 
-[Open Daymark](https://aryanyadav215.github.io/daymark-habits/)
+[Open Daymark](https://aryanyadav215.pythonanywhere.com/) · [Device-only demo](https://aryanyadav215.github.io/daymark-habits/)
 
 - Schedule habits on specific days, log them, and review your current streaks.
 - Plan tasks and log water, sleep, and pages read for each day. Use the date arrows or a bar in the weekly chart to reopen a previous day's log.
@@ -11,7 +11,7 @@ Daymark is an open-source habit tracker with a daily checklist, a weekly check-i
 - Add a book to the reading shelf to track its pages, add milestones under Goals, and use **This week → Replay week** to review check-ins and write a reflection.
 - Use **Progress** to see site and app time, completed lessons, reading, and habits by week. On a sync server, pair the optional [browser extension](browser-extension/README.md) or [Android tracker](android/README.md) to share daily totals across devices automatically. You can also log time and lessons manually.
 - Build a single offline HTML file with `python tools/portable.py`. Open `outputs/daymark.html` in a modern browser. Data stays in that browser’s storage. Use JSON export and restore to carry entries to another device.
-- Open the site in a supported browser and use its **Install app** or **Add to Home Screen** menu. Daymark works offline after the app finishes caching on the first visit.
+- Choose **Start my journal** on the Today page to replace the sample workspace with a personal journal. A local journal needs no account. In a supported browser, use **Install app** or **Add to Home Screen**. Daymark works offline after the app finishes caching on the first visit.
 - Use **Settings → Export backup** to download your workspace as JSON. Choose **Restore backup** to move it to another browser, device, or host. Restoring replaces the current workspace.
 
 ## Host your own copy without a terminal
@@ -66,7 +66,7 @@ Check `/api/v1/status` after deployment, then open **Settings → Create account
 
 ### Deploy a free preview to PythonAnywhere
 
-The [Beginner plan](https://www.pythonanywhere.com/pricing/) can serve one HTTPS app and store its SQLite file. Check the expiry shown in the **Web** tab and extend the app there before it expires.
+The [Beginner plan](https://www.pythonanywhere.com/pricing/) can serve one HTTPS app and store its SQLite file. Free apps expire unless the owner extends them in the **Web** tab each month. Use hosting without a manual renewal requirement if your rollout depends on continuous availability.
 
 From the PythonAnywhere Bash console, clone the public repository into `~/daymark`. On the **Web** tab, create a web app with **Manual configuration** and choose Python 3.13. Replace the generated WSGI configuration with the following. Use the exact HTTPS URL shown in the Web tab, including `.eu` for an EU account.
 
@@ -84,7 +84,7 @@ os.environ["DAYMARK_SQLITE_WAL"] = "0"
 from server.wsgi import application
 ```
 
-Enable **Force HTTPS**, reload the app, and open `/api/v1/status` to confirm that sync is available. The SQLite file stays in `~/daymark-data` across code updates. The rollback journal setting avoids SQLite’s shared-memory WAL files on hosted storage.
+Enable **Force HTTPS**, reload the app, and open `/api/v1/status` to confirm that sync is available. Check `registration` before inviting new users. It remains false until a signup provider is configured and registration is open. The SQLite file stays in `~/daymark-data` across code updates. The rollback journal setting avoids SQLite’s shared-memory WAL files on hosted storage.
 
 ## Develop
 

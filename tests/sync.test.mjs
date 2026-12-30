@@ -17,4 +17,5 @@ test("acknowledging a sent edit preserves new offline edits and ignores stale sn
   const response = { snapshot: sampleState(day), revision: 1 };
   assert.deepEqual(acceptSync(record, response, [sent]).batch, [queued]);
   assert.equal(projectAccount(record).journal[day].water, 5);
+  assert.equal(acceptSync(record, { unchanged: true, revision: 2 }, []).snapshot, snapshot);
 });

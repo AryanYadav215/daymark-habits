@@ -625,8 +625,8 @@ document.addEventListener("click", (event) => {
     "prev-week": () => { offset--; render(true); },
     "next-week": () => { offset++; render(true); },
     toggle: () => toggleHabit(id, key),
-    fresh: () => confirmChange("Start fresh?", "This clears the sample workspace and any edits you made in it.",
-      "Start fresh", () => update({ type: "workspace-restore", data: emptyState() }, "Your workspace is ready.")),
+    fresh: () => confirmChange("Start your journal?", "Replace this sample workspace and any edits in it with your own blank journal on this device.",
+      "Start my journal", () => update({ type: "workspace-restore", data: emptyState() }, "Your journal is ready.")),
     export: exportBackup,
     import: () => document.querySelector("#backup-input").click(),
     close: () => editor.close(),
@@ -717,7 +717,8 @@ function syncAccount() {
       while (account?.id === active.id) {
         const record = await accountTransaction(database, active.id);
         const batch = nextBatch(record.batch);
-        const response = await api("sync", { account: active.id, batch });
+        const response = await api("sync", { account: active.id, batch, knownRevision: record.revision });
+        if (response.unchanged && !record.batch.length && syncText === "Synced") return true;
         const next = await accountTransaction(database, active.id, (current) => acceptSync(current, response, batch));
         if (account?.id !== active.id) return false;
         const wasChanged = record.revision !== next.revision || batch.length > 0;

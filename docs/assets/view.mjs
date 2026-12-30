@@ -59,7 +59,7 @@ export function header(view, today, demo, day = today) {
         <button data-action="day-prev" aria-label="Previous day">${icon("left")}</button>
         <button data-action="day-today" title="Return to today">${day === today ? "Today" : fromKey(day).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</button>
         <button data-action="day-next" aria-label="Next day" ${day === today ? "disabled" : ""}>${icon("right")}</button></div>` : ""}
-      ${demo ? '<a class="badge" href="#settings">Demo data</a>' : ""}
+      ${demo && view === "today" ? '<button class="button ghost" data-action="fresh">Start my journal</button>' : ""}
       ${view === "progress" ? '<button class="button primary" data-action="usage-add">Log activity</button>' : ""}
       ${action ? `<button class="button primary" data-action="edit-${action}">${icon("plus")} Add ${action}</button>` : ""}
     </div>`;
@@ -448,7 +448,9 @@ export function settingsView(demo, { account, service, registration, googleAvail
         </div>
         ${browserSession && account.email ? `<p>Email · ${escape(account.email)}</p>` : ""}
         ${browserSession && account.googleLinked ? '<p>Google is linked to your workspace.</p>' : ""}
-        ` : service === "available" ? `<p>Use the same account on your phone, tablet, computer, or watch.</p>
+        ` : service === "available" ? `<p>${registration
+          ? "Use the same account on your phone, tablet, computer, or watch."
+          : "New accounts are currently unavailable. You can keep a journal on this device or sign in to an existing account."}</p>
         <div class="row-actions">
           ${registration && emailAvailable ? '<button class="button primary" data-action="sign-up">Create account</button>' : ""}
           <button class="button ghost" data-action="sign-in">Sign in</button>

@@ -198,6 +198,8 @@ class SyncTest(unittest.TestCase):
         _, _, retry = sync([first], desktop)
         self.assertEqual(retry["snapshot"]["journal"][DAY]["water"], 5)
         self.assertEqual(retry["revision"], 2)
+        poll = {"account": account, "batch": [], "knownRevision": 2}
+        self.assertEqual(self.api("sync", poll, cookie=phone)[2], {"unchanged": True, "revision": 2})
 
         _, _, pending = self.api("pair", {"account": account}, cookie=desktop)
         _, _, paired = self.api("claim", pending)
@@ -209,6 +211,7 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(result["habits"][0]["done"])
         self.assertEqual(sync([], phone)[2]["snapshot"]["habits"][0]["logs"], [DAY])
+        self.assertEqual(self.api("sync", poll, cookie=phone)[2]["snapshot"]["habits"][0]["logs"], [DAY])
         self.assertEqual(self.api("sync", {"account": account, "batch": []}, token=token)[0], 403)
         self.assertEqual(self.api("unpair", {"account": account}, cookie=desktop)[0], 200)
         self.assertEqual(self.api("watch?day=" + DAY, token=token)[0], 401)
@@ -232,7 +235,12 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(result["snapshot"]["journal"][DAY]["water"], 4)
 
     def test_static_app_uses_correct_mime_and_does_not_expose_database(self):
-        self.assertIn(b"Daymark", self.request("/")[2])
+        _, headers, page = self.request("/")
+        self.assertIn(b"Daymark", page)
+        self.assertEqual(headers["Strict-Transport-Security"], "max-age=31536000")
+        self.assertTrue(self.api("status")[2]["registration"])
+        self.app = create_app(self.path, ORIGIN)
+        self.assertFalse(self.api("status")[2]["registration"])
         self.assertEqual(self.request("/assets/app.mjs")[1]["Content-Type"], "text/javascript; charset=utf-8")
         self.assertEqual(self.request("/data/daymark.sqlite")[0], 404)
         self.assertEqual(self.request("/../data/daymark.sqlite")[0], 404)

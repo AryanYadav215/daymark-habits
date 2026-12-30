@@ -80,7 +80,7 @@ export function nextBatch(batch) {
 
 export function acceptSync(record, response, batch) {
   const accepted = new Set(batch.map((item) => item.id));
-  if (response.revision >= record.revision) {
+  if (!response.unchanged && response.revision >= record.revision) {
     record.snapshot = response.snapshot;
     record.revision = response.revision;
   }

@@ -4,6 +4,7 @@ from contextlib import closing, contextmanager
 from hashlib import scrypt, sha256
 from hmac import compare_digest
 import json
+import os
 from pathlib import Path
 from secrets import token_bytes, token_hex, token_urlsafe
 import sqlite3
@@ -90,7 +91,15 @@ def connect(path):
 
 
 def initialize(path, wal=True):
-    Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    database = Path(path)
+    database.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "posix":
+        descriptor = os.open(database, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            if os.fstat(descriptor).st_mode & 0o077:
+                os.fchmod(descriptor, 0o600)
+        finally:
+            os.close(descriptor)
     with closing(connect(path)) as connection:
         connection.execute("PRAGMA journal_mode = WAL" if wal else "PRAGMA journal_mode = DELETE")
         connection.executescript(SCHEMA)
@@ -389,9 +398,12 @@ class Store:
                             (now() + SESSION_SECONDS * 1000, digest(token)))
             return True
 
-    def sync(self, account, batch):
-        # Polls without edits do not need a write transaction.
+    def sync(self, account, batch, known_revision=None):
         if not batch:
+            if type(known_revision) is int and known_revision >= 0:
+                current = self.db.execute("SELECT revision FROM accounts WHERE id = ?", (account,)).fetchone()
+                if current and current["revision"] == known_revision:
+                    return {"unchanged": True, "revision": known_revision}
             row = self.db.execute("SELECT workspace, revision FROM accounts WHERE id = ?", (account,)).fetchone()
             return {"snapshot": json.loads(row["workspace"]), "revision": row["revision"]}
 
