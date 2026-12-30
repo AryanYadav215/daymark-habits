@@ -4,4 +4,5 @@
     <string name="start_url" translatable="false">https://aryanyadav215.pythonanywhere.com/</string>
     <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://aryanyadav215.pythonanywhere.com\"}}]</string>
     <color name="theme_color">#17171d</color>
+    <string name="usage_shortcut">App activity sync</string>
 </resources>

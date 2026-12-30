@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="app-activity" android:enabled="true"
+        android:icon="@drawable/daymark_icon" android:shortcutShortLabel="@string/usage_shortcut">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.aryanyadav215.daymark"
+            android:targetClass="io.github.aryanyadav215.daymark.UsageActivity" />
+    </shortcut>
+</shortcuts>
