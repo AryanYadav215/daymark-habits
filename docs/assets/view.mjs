@@ -338,7 +338,7 @@ export function goalsView(state, today) {
     <p>${escape(dayEntry(state,key).letter || "What would you like your future self to remember?")}</p></section>`;
 }
 
-export function progressView(state, today, offset) {
+export function progressView(state, today, offset, {activitySync, browserSession} = {}) {
   const week = weekOf(today,offset);
   const {totals, lessons, sites} = summarizeUsage(state.siteUsage ?? [],week);
   const time = totals.reduce((sum,seconds) => sum + seconds,0);
@@ -354,29 +354,31 @@ export function progressView(state, today, offset) {
         <button class="button icon-only" data-action="next-week" aria-label="Next week" ${offset === 0 ? "disabled" : ""}>${icon("right")}</button>
       </div>
     </div>
-    <dl class="progress-totals"><div><dt>Site time</dt><dd>${escape(duration(time))}</dd></div>
+    <dl class="progress-totals"><div><dt>Site &amp; app time</dt><dd>${escape(duration(time))}</dd></div>
       <div><dt>Lessons logged</dt><dd>${lessons}</dd></div>
       <div><dt>Habit check-ins</dt><dd>${habitCount}</dd></div>
       <div><dt>Pages read</dt><dd>${pages}</dd></div></dl>
-    <ul class="usage-chart" aria-label="Site time by day">${totals.map((seconds,i) => `<li ${week[i] === today ? 'aria-current="date"' : ""}>
+    <ul class="usage-chart" aria-label="Activity time by day">${totals.map((seconds,i) => `<li ${week[i] === today ? 'aria-current="date"' : ""}>
       <span>${escape(duration(seconds))}</span><div><i style="--value:${seconds / max * 100}%"></i></div>
       <strong>${WEEKDAYS[i][1]}</strong></li>`).join("")}</ul>
   </section>
   <div class="progress-details">
-    <section class="panel"><div class="panel-head"><h2>Time by site</h2></div>
+    <section class="panel"><div class="panel-head"><h2>Time by service</h2></div>
       ${sites.length ? `<ul class="site-breakdown">${sites.map((row) => `<li><div><strong>${escape(row.site)}</strong>
-        <small>${escape(duration(row.seconds))}${row.lessons ? ` · ${row.lessons} ${row.lessons === 1 ? "lesson" : "lessons"}` : ""}</small></div>
+        <small>${escape(duration(row.seconds))}${row.lessons ? ` · ${row.lessons} ${row.lessons === 1 ? "lesson" : "lessons"}` : ""}</small>
+        ${row.android || row.browser ? `<small>${[row.browser ? "Browser " + escape(duration(row.browser)) : "", row.android ? "Android " + escape(duration(row.android)) : ""].filter(Boolean).join(" · ")}</small>` : ""}</div>
         <button class="button icon-only" data-action="usage-remove" data-key="${escape(row.site)}" aria-label="Remove activity for ${escape(row.site)}">${icon("close")}</button></li>`).join("")}</ul>`
         : '<p class="empty">There’s no site activity for this week yet.</p>'}
     </section>
     <section class="panel activity-sources" aria-labelledby="sources-title"><div class="panel-head"><h2 id="sources-title">Add activity from other apps</h2></div>
-      <p>Use Daymark Site Activity in Chrome or Edge to measure time on YouTube, Instagram, or a learning site you choose. Import the daily totals here.</p>
+      <p>Pair the browser extension or Android app to sync time automatically. Use Log activity to record completed lessons.</p>
       <div class="row-actions">
+        ${activitySync && browserSession ? '<button class="button primary" data-action="manage-activity">Manage trackers</button>'
+          : '<a class="text-button" href="#settings">Open sync settings</a>'}
         <button class="button ghost" data-action="usage-import">Import browser activity</button>
         <button class="text-button" data-action="usage-setup">Extension setup</button>
         <input id="site-usage-input" type="file" accept=".json,application/json" hidden>
       </div>
-      <p>Use Log activity for mobile app time or completed lessons.</p>
     </section>
   </div>`;
 }

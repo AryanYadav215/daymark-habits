@@ -31,6 +31,7 @@ let registration = true;
 let googleAvailable = false;
 let emailAvailable = false;
 let browserSession = false;
+let activitySync = false;
 let syncText = "";
 let flight;
 let signingOut = false;
@@ -69,7 +70,7 @@ function render(keepFocus = false) {
     today: () => todayView(state, today, selectedDay ?? today, trainingSide),
     quick: () => quickView(state, today),
     week: () => weekView(state, today, offset),
-    progress: () => progressView(state, today, offset),
+    progress: () => progressView(state, today, offset, { activitySync, browserSession }),
     goals: () => goalsView(state,today),
     settings: () => settingsView(state.demo, { account, service, registration, googleAvailable, emailAvailable, browserSession, syncText }),
   };
@@ -288,6 +289,34 @@ function addSiteUsage() {
   });
 }
 
+async function pairActivity(source) {
+  try {
+    const {code} = await api("activity/pair",{account:account?.id,source});
+    const label = source === "android" ? "Android" : "browser";
+    showDialog(`Pair ${label} tracker`, `<p>${source === "android"
+      ? 'Long-press the Daymark app icon and open App activity sync, or <a href="intent://usage#Intent;scheme=daymark;package=io.github.aryanyadav215.daymark;end">open Android sync settings</a>.'
+      : "Open the Daymark Site Activity extension and choose Account sync."}</p>
+      <p>Use this server and one-time code. The code expires in ten minutes.</p>
+      <p><strong>${escape(location.origin)}</strong></p>
+      <p class="pair-code"><strong>${escape(code.slice(0,5) + "-" + code.slice(5))}</strong></p>
+      ${dialogButtons("Done")}`, () => true);
+  } catch (error) { notice(error.message); }
+}
+
+async function manageActivity() {
+  try {
+    const {devices} = await api("activity/devices",{account:account?.id});
+    showDialog("Activity trackers", `
+      <p>Pair a tracker to send daily totals to this account automatically.</p>
+      <div class="row-actions"><button type="button" class="button ghost" data-action="pair-activity" data-key="browser">Pair browser</button>
+      <button type="button" class="button ghost" data-action="pair-activity" data-key="android">Pair Android</button></div>
+      ${devices.length ? `<ul class="site-breakdown">${devices.map(({device,source}) => `<li>
+        <span>${source === "android" ? "Android" : "Browser"} · ${escape(device.slice(-6))}</span>
+        <button type="button" class="button ghost" data-action="revoke-activity" data-key="${escape(device)}">Disconnect</button>
+      </li>`).join("")}</ul>` : "<p>No trackers paired yet.</p>"}${dialogButtons("Done")}`, () => true);
+  } catch (error) { notice(error.message); }
+}
+
 function changeDay(day) {
   if (day > today) return;
   taskDraft = "";
@@ -463,6 +492,12 @@ document.addEventListener("click", (event) => {
   if (!button || button.disabled) return;
   const { action, id, key } = button.dataset;
   const actions = {
+    "manage-activity": manageActivity,
+    "pair-activity": () => pairActivity(key),
+    "revoke-activity": async () => {
+      try { await api("activity/revoke",{account:account?.id,device:key}); await manageActivity(); }
+      catch (error) { showError(error.message); }
+    },
     "usage-add": addSiteUsage,
     "usage-setup": () => showDialog("Connect a browser", `<ol class="usage-steps">
       <li>Download the <a href="https://github.com/AryanYadav215/daymark-habits">Daymark source</a> and extract it.</li>
@@ -595,6 +630,7 @@ async function discoverSync() {
     googleAvailable = status.google === true;
     emailAvailable = status.email === true;
     browserSession = Boolean(status.account);
+    activitySync = status.activitySync === true;
     if (status.account) {
       if (account?.id !== status.account.id) {
         rememberAccount(status.account);

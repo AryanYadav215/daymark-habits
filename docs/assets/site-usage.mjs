@@ -21,17 +21,18 @@ export function readUsage(rows) {
   const seen = new Set();
   for (const row of rows) {
     if (!row || typeof row !== "object") return null;
-    const {device, day, site, seconds, lessons} = row;
+    const {device, day, site, seconds, lessons, source} = row;
     if (typeof device !== "string" || device.length !== 36 || !devicePattern.test(device) ||
         typeof day !== "string" || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(day) ||
         Number.isNaN(Date.parse(day)) || new Date(day).toISOString().slice(0,10) !== day ||
         typeof site !== "string" || !site || site !== siteHost(site) ||
         !Number.isInteger(seconds) || seconds < 0 || seconds > 86400 ||
-        !Number.isInteger(lessons) || lessons < 0 || lessons > 1000 || !(seconds || lessons)) return null;
+        !Number.isInteger(lessons) || lessons < 0 || lessons > 1000 || !(seconds || lessons) ||
+        ("source" in row && !["browser","android"].includes(source))) return null;
     const key = usageKey(row);
     if (seen.has(key)) return null;
     seen.add(key);
-    result.push({device, day, site, seconds, lessons});
+    result.push({device, day, site, seconds, lessons, ...(source ? {source} : {})});
   }
   return result;
 }
@@ -41,7 +42,9 @@ export function mergeUsage(current, incoming) {
   for (const row of incoming) {
     const key = usageKey(row);
     const previous = rows.get(key);
-    rows.set(key, previous ? {...row, seconds:Math.max(previous.seconds,row.seconds), lessons:Math.max(previous.lessons,row.lessons)} : row);
+    const source = previous?.source ?? row.source;
+    rows.set(key, previous ? {...row, seconds:Math.max(previous.seconds,row.seconds), lessons:Math.max(previous.lessons,row.lessons),
+      ...(source ? {source} : {})} : row);
   }
   if (rows.size > MAX_USAGE_ROWS) throw new Error("Site activity workspace is full");
   return [...rows.values()];
@@ -59,6 +62,7 @@ export function summarizeUsage(rows, days) {
     const site = sites.get(row.site) ?? {site:row.site, seconds:0, lessons:0};
     site.seconds += row.seconds;
     site.lessons += row.lessons;
+    if (row.source) site[row.source] = (site[row.source] ?? 0) + row.seconds;
     sites.set(row.site, site);
   }
   return {totals, lessons, sites:[...sites.values()].sort((a,b) => b.seconds - a.seconds || b.lessons - a.lessons || a.site.localeCompare(b.site))};
