@@ -173,3 +173,30 @@ dialog {background:#f8f6eb;color:var(--ink)}
   .pin.progress-updated {animation:arrive .65s ease-out}
   @keyframes arrive {from {box-shadow:0 0 0 14px #f59f59b0} to {box-shadow:0 0 0 4px #2b412f8c}}
 }
+
+.check-in-panel .panel-head {
+  align-items:center;
+  background:linear-gradient(105deg,#e4ead7,#faf9f1 78%);
+  border-bottom:1px solid var(--stroke);
+}
+.journal-seal {
+  display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:50%;
+  background:conic-gradient(from -90deg,#ba4829 var(--arc),#cbd2bc 0);
+  box-shadow:0 1px 0 #fff,inset 0 0 0 1px #344d361a;
+}
+.journal-seal b {
+  display:grid;place-items:center;width:39px;height:39px;border-radius:50%;
+  background:#fbf8eb;color:#294a37;font:600 13px var(--mono);
+}
+.mountain-face::after {
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+  background:radial-gradient(ellipse at 87% -8%,#ffd68e55,transparent 48%);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .check-in-panel:has(.just-checked) .journal-seal {animation:stamp-seal .48s ease-out}
+  @keyframes stamp-seal {
+    0% {transform:scale(1.12) rotate(-8deg)}
+    48% {transform:scale(.94) rotate(2deg)}
+    100% {transform:none}
+  }
+}

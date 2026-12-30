@@ -277,7 +277,7 @@ export function todayView(state, today, selectedDay = today, side = "front") {
         <div class="ascent-stat">
           <button class="ascent-readout" type="button" data-action="jump-to-habits"
             aria-label="${done} of ${total} habits complete. Jump to habit check-in.">
-            <strong>${percent}<em>%</em></strong><span>${done} / ${total} habits ↗</span>
+            <strong>${percent}<em>%</em></strong><span>${total && done === total ? "Summit reached" : done + " / " + total + " habits"} ↗</span>
           </button>
         </div>
       </div></div>
@@ -287,9 +287,10 @@ export function todayView(state, today, selectedDay = today, side = "front") {
     <div class="metrics">${Object.keys(metrics).map((id) => metricCard(id, entry)).join("")}</div>
     <div class="dashboard">
       <div class="stack">
-        <section class="panel" aria-labelledby="habit-title">
+        <section class="panel check-in-panel" aria-labelledby="habit-title">
           <div class="panel-head"><div><h2 id="habit-title" tabindex="-1">Habit check-in</h2>
-          <p>${done} of ${total} complete</p></div></div>
+          <p>${done} of ${total} complete</p></div>
+          <span class="journal-seal" style="--arc:${percent}%" aria-hidden="true"><b>${percent === 100 ? "&#10003;" : percent + "%"}</b></span></div>
           ${due.length ? `<div class="habit-list">${due.map((habit) => habitRow(habit, selectedDay, goals)).join("")}</div>`
             : '<p class="empty">No habits scheduled for this day. <button class="text-button" data-action="edit-habit">Add a habit</button></p>'}
           ${unscheduled.length ? '<p class="empty"><a class="text-button" href="#week">See all habits in your week</a></p>' : ""}
