@@ -43,6 +43,35 @@ let dialogAction;
 let dialogTrigger;
 let depthFrame = 0;
 
+const skyModes = { dawn: "Dawn", day: "Daylight", dusk: "Dusk", night: "Night" };
+const skySelect = document.querySelector("#sky-mode");
+function appearancePreference(key) {
+  try { return localStorage.getItem("daymark." + key); } catch { return null; }
+}
+function saveAppearance(key, value) {
+  try { localStorage.setItem("daymark." + key, value); } catch { /* Available for this visit. */ }
+}
+const savedSky = appearancePreference("sky");
+skySelect.value = Object.hasOwn(skyModes, savedSky) ? savedSky : "auto";
+let sceneryPaused = appearancePreference("sceneryPaused") === "true";
+
+function updateLight() {
+  const hour = new Date().getHours();
+  const local = hour < 5 || hour >= 21 ? "night" : hour < 8 ? "dawn" : hour < 17 ? "day" : "dusk";
+  const light = skySelect.value === "auto" ? local : skySelect.value;
+  document.documentElement.dataset.light = light;
+  document.documentElement.dataset.sceneryPaused = String(sceneryPaused);
+  document.querySelector("#sky-label").textContent = skyModes[light];
+  const chromeColor = { dawn: "#453e47", day: "#14382e", dusk: "#483543", night: "#192737" };
+  document.querySelector('meta[name="theme-color"]').content = chromeColor[light];
+  content.querySelector(".scenery-toggle")?.setAttribute("aria-pressed", String(sceneryPaused));
+}
+skySelect.addEventListener("change", () => {
+  saveAppearance("sky", skySelect.value);
+  updateLight();
+});
+updateLight();
+
 function route() {
   const name = location.hash.slice(1);
   return Object.hasOwn(views, name) ? name : "today";
@@ -76,6 +105,7 @@ function render(keepFocus = false) {
     settings: () => settingsView(state.demo, { account, service, registration, googleAvailable, emailAvailable, browserSession, syncText }),
   };
   content.innerHTML = pages[view]();
+  updateLight();
   const taskInput = document.querySelector("#add-task input");
   if (taskInput) taskInput.value = taskDraft;
   if (keepFocus && target?.name === "task" && taskInput) {
@@ -453,7 +483,7 @@ document.addEventListener("input", (event) => {
 
 content.addEventListener("pointermove", (event) => {
   const hero = event.target.closest("[data-parallax]");
-  if (!hero || !depthPreference.matches || event.pointerType === "touch") return;
+  if (!hero || sceneryPaused || !depthPreference.matches || event.pointerType === "touch") return;
   window.cancelAnimationFrame(depthFrame);
   depthFrame = window.requestAnimationFrame(() => {
     if (!hero.isConnected) return;
@@ -493,6 +523,11 @@ document.addEventListener("click", (event) => {
   if (!button || button.disabled) return;
   const { action, id, key } = button.dataset;
   const actions = {
+    "scenery-motion": () => {
+      sceneryPaused = !sceneryPaused;
+      saveAppearance("sceneryPaused", String(sceneryPaused));
+      updateLight();
+    },
     "manage-activity": manageActivity,
     "pair-activity": () => pairActivity(key),
     "revoke-activity": async () => {
@@ -894,11 +929,13 @@ try {
 render();
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
+    updateLight();
     void refresh();
     if (account) void syncAccount();
   }
 });
 window.setInterval(() => {
+  if (!document.hidden) updateLight();
   if (dateKey() !== today) refresh();
 }, 30000);
 window.setInterval(() => {

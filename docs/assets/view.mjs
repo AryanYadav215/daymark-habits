@@ -268,6 +268,16 @@ export function todayView(state, today, selectedDay = today, side = "front") {
   return `
     <div class="opening"><section class="almanac" data-parallax aria-label="${formatDay(selectedDay)}">
       <div class="mountain-face">${ascent(percent)}
+      <div class="mountain-air" aria-hidden="true">
+        <div class="sky-stars"></div><div class="valley-mist"></div>
+        <svg class="sky-flock" viewBox="0 0 100 34" fill="currentColor">
+          <path d="M1 13q6-1 11 3 5-7 12-8-8 4-11 11-5-4-12-6z"/>
+          <path d="M35 22q5-1 8 2 4-5 9-6-6 4-8 8-4-3-9-4z"/>
+          <path d="M64 6q5 0 9 3 4-6 11-7-7 4-10 10-5-4-10-6z"/>
+        </svg>
+        <span class="valley-lights"></span>
+      </div>
+      <button type="button" class="scenery-toggle" data-action="scenery-motion" aria-label="Pause landscape animation" aria-pressed="false"><span aria-hidden="true"></span></button>
       <div class="almanac-main">
         <div class="almanac-date">
           <p class="almanac-weekday">${date.toLocaleDateString("en-US", {weekday:"long"})} <span>·</span> ${year}</p>

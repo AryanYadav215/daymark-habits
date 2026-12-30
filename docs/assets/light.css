@@ -1,0 +1,112 @@
+:root {
+  --sky-header:#14382e;
+  --sky-edge:#d7e8dc;
+  --sky-paper:#f4f2e6;
+  --sky-ink:#183b31;
+  --sky-card:#faf9f1;
+  --sky-glow:#f7dba0;
+  --sky-bloom:rgba(255,236,162,.36);
+  --sky-grade:saturate(.96) contrast(1.05);
+  --sky-haze:rgba(234,245,218,.34);
+}
+:root[data-light=dawn] {
+  --sky-header:#453e47; --sky-edge:#f2d3c0; --sky-paper:#f6eee3; --sky-card:#fff9ef;
+  --sky-ink:#49383b; --sky-glow:#ffd6ac; --sky-bloom:rgba(255,182,134,.49);
+  --sky-grade:sepia(.31) saturate(.85) hue-rotate(341deg) brightness(1.03);
+  --sky-haze:rgba(255,219,199,.48);
+}
+:root[data-light=dusk] {
+  --sky-header:#483543; --sky-edge:#d3bdc9; --sky-paper:#ede3db; --sky-card:#fbf3e9;
+  --sky-ink:#442e3e; --sky-glow:#ffbe89; --sky-bloom:rgba(249,141,114,.54);
+  --sky-grade:sepia(.48) saturate(1.22) hue-rotate(323deg) brightness(.83);
+  --sky-haze:rgba(248,178,170,.4);
+}
+:root[data-light=night] {
+  --sky-header:#192737; --sky-edge:#31465a; --sky-paper:#1d2c39; --sky-card:#e3e8e3;
+  --sky-ink:#f3eddc; --sky-glow:#d9e6ff; --sky-bloom:rgba(119,156,218,.18);
+  --sky-grade:grayscale(1) sepia(.65) hue-rotate(159deg) saturate(2.2) brightness(.59);
+  --sky-haze:rgba(174,205,229,.26);
+}
+body {
+  background-color:var(--sky-paper);
+  background-image:radial-gradient(ellipse 86% 530px at 86% 0%,var(--sky-edge),transparent 93%),
+    repeating-radial-gradient(ellipse at 95% -340px,transparent 0 44px,#72947c0a 45px 46px,transparent 47px 57px);
+}
+.sidebar {background:var(--sky-header)}
+.sidebar-tools,.sky-control {display:flex;align-items:center}
+.sidebar-tools {gap:14px}
+.sky-control {
+  position:relative;gap:7px;padding:7px 9px;border:1px solid #faf0ce4a;border-radius:40px;
+  color:#fbf6e5;background:#ffffff08;font:600 11px var(--mono);
+}
+.sky-control:focus-within {outline:2px solid var(--sky-glow);outline-offset:3px}
+.sky-control select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.sky-orb {width:12px;height:12px;border-radius:50%;background:var(--sky-glow);box-shadow:0 0 8px var(--sky-bloom)}
+[data-light=night] .sky-orb {background:transparent;box-shadow:inset 4px -2px var(--sky-glow)}
+.page-header h1,.intention-line>span,.intention-line button,.page-header .badge {color:var(--sky-ink)}
+.panel:not(.planner,.progress-report,.streak-card) {background-color:var(--sky-card)}
+.panel,.almanac {box-shadow:0 3px 7px -5px #162c2c42,0 14px 35px -31px #15272085}
+[data-light=night] .day-strip,[data-light=night] #nav {background:#203444}
+[data-light=night] .intention-line {border-color:#617180}
+[data-light=night] .progress-report {background:linear-gradient(135deg,#192f42,#2f4556)}
+[data-light=dusk] .progress-report {background:linear-gradient(135deg,#332c3b,#50414b)}
+/* Grade the photographic plate independently of the check-in route. */
+.plate {background:none}
+.plate::before {content:"";position:absolute;inset:0;background:url("./alpine.webp") center/100% 100%;filter:var(--sky-grade)}
+.mountain-face {min-height:clamp(260px,23vw,340px)}
+.mountain-face::after {background:radial-gradient(ellipse at 85% 4%,var(--sky-bloom),transparent 53%)}
+.mountain-air {position:absolute;z-index:-1;inset:0;overflow:hidden;pointer-events:none}
+.valley-mist {
+  position:absolute;inset:26% -18% 2%;opacity:.72;
+  background:radial-gradient(ellipse 32% 9% at 61% 53%,var(--sky-haze),transparent),
+    radial-gradient(ellipse 36% 8% at 40% 60%,var(--sky-haze),transparent);
+}
+.sky-flock {position:absolute;left:24%;top:7%;width:clamp(62px,7vw,106px);color:#263e39;opacity:.83}
+.sky-stars,.valley-lights {display:none}
+[data-light=night] .sky-flock {display:none}
+[data-light=night] .sky-stars {
+  display:block;position:absolute;inset:0 0 69%;
+  background-image:radial-gradient(circle at 8% 15%,#fbf9ed 1px,transparent 1.7px),
+    radial-gradient(circle at 36% 69%,#d7f4ff .8px,transparent 1.4px),
+    radial-gradient(circle at 81% 24%,#faf2d2 1px,transparent 1.5px);
+  background-size:127px 59px,94px 71px,213px 92px;
+  mask-image:linear-gradient(#000 24%,transparent);
+}
+[data-light=dusk] .valley-lights,[data-light=night] .valley-lights {
+  display:block;position:absolute;inset:45% 4% 0 47%;
+  background:radial-gradient(circle at 30% 74%,#ffda8a 1px,transparent 3px),
+    radial-gradient(circle at 54% 43%,#ffdf99 1px,transparent 2.5px),
+    radial-gradient(circle at 69% 68%,#fff2c1 1px,transparent 3px),
+    radial-gradient(circle at 82% 36%,#ffd78b 1px,transparent 2px);
+}
+.scenery-toggle {
+  position:absolute;right:10px;bottom:10px;display:grid;place-items:center;width:36px;height:36px;
+  border-radius:50%;border:1px solid #f9ebd188;background:#152c2bce;color:#fff2d2;
+}
+.scenery-toggle span {width:9px;height:11px;border-inline:3px solid currentColor}
+.scenery-toggle[aria-pressed=true] span {width:0;height:0;border:5px solid transparent;border-left:8px solid currentColor;translate:3px 0}
+@media (prefers-reduced-motion:no-preference) {
+  .valley-mist {animation:valley-wind 17s ease-in-out infinite alternate}
+  .sky-flock {animation:ridge-flight 24s ease-in-out infinite alternate}
+  .sky-stars {animation:starlight 7s ease-in-out infinite alternate}
+  .valley-lights {animation:evening-drift 11s ease-in-out infinite alternate}
+  @keyframes valley-wind {from {transform:translate(-9%,4%)} to {transform:translate(13%,-4%)}}
+  @keyframes ridge-flight {0% {transform:translate(-55%,18%) rotate(-5deg)} 55% {transform:translate(87%,-22%) rotate(3deg)} 100% {transform:translate(230%,13%) rotate(-3deg)}}
+  @keyframes starlight {from {opacity:.52} to {opacity:1}}
+  @keyframes evening-drift {from {opacity:.44;transform:translateY(4px)} to {opacity:.95;transform:translateY(-7px)}}
+}
+[data-scenery-paused=true] .mountain-air>* {animation-play-state:paused}
+[data-scenery-paused=true] .almanac {--pointer-x:0!important;--pointer-y:0!important}
+@media (prefers-reduced-motion:reduce) {.scenery-toggle {display:none}}
+@media (max-width:950px) {.sidebar-tools .local-note {display:none}}
+@media (max-width:700px) {
+  #nav {background:var(--sky-header)}
+  .mountain-face {min-height:235px}
+  .sidebar-tools {gap:8px}
+}
+/* The moon follows the printed sun's position as the mountain plate tilts. */
+[data-light=night] .plate::after {
+  content:"";position:absolute;left:84.6%;top:23.2%;width:3.9%;height:12%;
+  border-radius:50%;box-shadow:inset .42em .1em #e9e8ca;
+  filter:drop-shadow(0 0 5px #cfedff65);pointer-events:none;
+}

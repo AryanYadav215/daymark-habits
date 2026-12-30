@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="./assets/styles.css">
   <link rel="stylesheet" href="./assets/dashboard.css">
   <link rel="stylesheet" href="./assets/journal.css">
+  <link rel="stylesheet" href="./assets/light.css">
   <script type="module" src="./assets/app.mjs"></script>
 </head>
 <body>
@@ -23,7 +24,19 @@
         <span>daymark<span class="brand-dot">.</span></span>
       </a>
       <nav id="nav" aria-label="Workspace"></nav>
-      <div id="sidebar-footer" class="sidebar-footer"></div>
+      <div class="sidebar-tools">
+        <div class="sky-control">
+          <span class="sky-orb" aria-hidden="true"></span>
+          <span id="sky-label" aria-hidden="true">Local light</span>
+          <span aria-hidden="true">⌄</span>
+          <select id="sky-mode" aria-label="Landscape lighting">
+            <option value="auto">Follow local time</option>
+            <option value="dawn">Dawn</option><option value="day">Daylight</option>
+            <option value="dusk">Dusk</option><option value="night">Night</option>
+          </select>
+        </div>
+        <div id="sidebar-footer" class="sidebar-footer"></div>
+      </div>
     </aside>
     <main id="main" class="workspace" tabindex="-1">
       <div id="header" class="page-header">
