@@ -11,7 +11,7 @@ from threading import BoundedSemaphore
 from time import time_ns
 from uuid import uuid4
 
-from .workspace import apply_command, empty_workspace, require, validate
+from .workspace import MAX_USAGE_ROWS, apply_command, empty_workspace, read_usage, require, validate
 
 SESSION_SECONDS = 60 * 86400
 DUMMY_SALT = token_bytes(16)
@@ -35,6 +35,14 @@ SCHEMA = """
     CREATE TABLE IF NOT EXISTS pairing (
       code_hash TEXT PRIMARY KEY, account_id TEXT UNIQUE NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
       expires INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS activity_pairing (
+      code_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      source TEXT NOT NULL, expires INTEGER NOT NULL, UNIQUE (account_id, source)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS activity_devices (
+      token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      device TEXT NOT NULL, source TEXT NOT NULL, expires INTEGER NOT NULL, UNIQUE (account_id, device)
     ) STRICT;
     CREATE TABLE IF NOT EXISTS google_identities (
       subject TEXT PRIMARY KEY, account_id TEXT UNIQUE NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -300,6 +308,86 @@ class Store:
         with self.transaction():
             self.db.execute("DELETE FROM pairing WHERE account_id = ?", (account,))
             self.db.execute("DELETE FROM sessions WHERE account_id = ? AND kind = 'watch'", (account,))
+
+    def pair_activity(self, account, source):
+        code = token_hex(5).upper()
+        with self.transaction():
+            self.db.execute("DELETE FROM activity_pairing WHERE expires <= ? OR (account_id = ? AND source = ?)",
+                            (now(), account, source))
+            self.db.execute("INSERT INTO activity_pairing VALUES (?, ?, ?, ?)",
+                            (digest(code), account, source, now() + 600_000))
+        return code
+
+    def claim_activity(self, code, source, device, previous_account):
+        with self.transaction():
+            found = self.db.execute(
+                """DELETE FROM activity_pairing WHERE code_hash = ? AND source = ? AND expires > ?
+                   RETURNING account_id""", (digest(code), source, now()),
+            ).fetchone()
+            if not found:
+                return None
+            account = found["account_id"]
+            if previous_account and previous_account != account:
+                device = str(uuid4())
+            token = token_urlsafe(32)
+            self.db.execute("DELETE FROM activity_devices WHERE expires <= ? OR (account_id = ? AND device = ?)",
+                            (now(), account, device))
+            self.db.execute("INSERT INTO activity_devices VALUES (?, ?, ?, ?, ?)",
+                            (digest(token), account, device, source, now() + SESSION_SECONDS * 1000))
+            return {"token": token, "account": account, "device": device}
+
+    def activity_devices(self, account):
+        return [dict(row) for row in self.db.execute(
+            "SELECT device, source FROM activity_devices WHERE account_id = ? AND expires > ? ORDER BY source, device",
+            (account, now()),
+        )]
+
+    def revoke_activity(self, account, device):
+        self.db.execute("DELETE FROM activity_devices WHERE account_id = ? AND device = ?", (account, device))
+
+    def upload_activity(self, token, entries):
+        # Keep revocation and total updates serialized. A usage credential cannot read a workspace.
+        with self.transaction():
+            device = self.db.execute(
+                "SELECT account_id, device, source FROM activity_devices WHERE token_hash = ? AND expires > ?",
+                (digest(token), now()),
+            ).fetchone()
+            if not device:
+                return False
+            require(isinstance(entries, list) and len(entries) <= 1200)
+            incoming = read_usage([
+                {"device": device["device"], "day": row.get("day"), "site": row.get("site"),
+                 "seconds": row.get("seconds"), "lessons": 0, "source": device["source"]}
+                for row in entries if isinstance(row, dict)
+            ])
+            require(len(incoming) == len(entries))
+            account = device["account_id"]
+            saved = self.db.execute("SELECT workspace FROM accounts WHERE id = ?", (account,)).fetchone()
+            snapshot = json.loads(saved["workspace"])
+            rows = read_usage(snapshot.get("siteUsage", []))
+            changed = False
+            for key, value in incoming.items():
+                previous = rows.get(key)
+                if previous:
+                    value["seconds"] = max(previous["seconds"], value["seconds"])
+                    value["lessons"] = previous["lessons"]
+                if previous != value:
+                    rows[key] = value
+                    changed = True
+            if len(rows) > MAX_USAGE_ROWS:
+                oldest = sorted((key for key, value in rows.items() if "source" in value), key=lambda key: (key[1], key))
+                for key in oldest[:len(rows) - MAX_USAGE_ROWS]:
+                    del rows[key]
+            require(len(rows) <= MAX_USAGE_ROWS)
+            if changed:
+                snapshot["siteUsage"] = list(rows.values())
+                saved = encode(snapshot)
+                require(len(saved) <= 8_000_000)
+                self.db.execute("UPDATE accounts SET workspace = ?, revision = revision + 1 WHERE id = ?",
+                                (saved.decode(), account))
+            self.db.execute("UPDATE activity_devices SET expires = ? WHERE token_hash = ?",
+                            (now() + SESSION_SECONDS * 1000, digest(token)))
+            return True
 
     def sync(self, account, batch):
         # Polls without edits do not need a write transaction.

@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 from .email_auth import EmailDelivery, email_address
 from .google_login import GoogleLogin
 from .store import SESSION_SECONDS, Store, connect, digest, encode, initialize
-from .workspace import InvalidWorkspace, empty_workspace, is_day, validate, watch_summary
+from .workspace import DEVICE_PATTERN, InvalidWorkspace, empty_workspace, is_day, validate, watch_summary
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB_ROOT = ROOT / "docs"
@@ -28,6 +28,7 @@ MIME = {
     ".mjs": "text/javascript; charset=utf-8",
     ".svg": "image/svg+xml",
     ".png": "image/png",
+    ".webp": "image/webp",
     ".webmanifest": "application/manifest+json",
     ".json": "application/json",
 }
@@ -373,6 +374,36 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
         if method == "GET" and endpoint == "google/callback":
             return google_callback(environ, db)
         request_origin = environ.get("HTTP_ORIGIN")
+        if method == "POST" and endpoint in ("activity/claim", "activity/upload"):
+            if request_origin and request_origin != origin and not re.fullmatch(r"chrome-extension://[a-p]{32}", request_origin):
+                raise HttpError(403, "Open Daymark or its companion app.")
+            ip = environ.get("REMOTE_ADDR", "")
+            if endpoint == "activity/claim":
+                rate.check("activity-claim:" + ip, 15)
+                rate.check("activity-claim:global", 120)
+                data = payload(environ)
+                code, source, device, owner = (data.get(k) for k in ("code", "source", "device", "previousAccount"))
+                normalized = code.strip().replace("-", "").upper() if isinstance(code, str) else ""
+                if (not re.fullmatch(r"[A-F0-9]{10}", normalized) or source not in ("browser", "android")
+                        or not isinstance(device, str) or not DEVICE_PATTERN.fullmatch(device)
+                        or (owner is not None and (not isinstance(owner, str) or not DEVICE_PATTERN.fullmatch(owner)))):
+                    raise HttpError(400, "Check the pairing code and try again.")
+                found = db.claim_activity(normalized, source, device, owner)
+                if not found:
+                    raise HttpError(401, "Activity pairing code is invalid or expired.")
+                return json_response(200, found)
+            authorization = environ.get("HTTP_AUTHORIZATION", "")
+            token = authorization[7:] if authorization.startswith("Bearer ") else ""
+            if not TOKEN.fullmatch(token):
+                raise HttpError(401, "Pair the activity tracker again.")
+            rate.check("activity-upload:" + digest(token), 12)
+            try:
+                accepted = db.upload_activity(token, payload(environ, 200_000).get("rows"))
+            except InvalidWorkspace as error:
+                raise HttpError(400, "Invalid activity totals.") from error
+            if not accepted:
+                raise HttpError(401, "Pair the activity tracker again.")
+            return json_response(200, {"saved": True})
         if (request_origin and request_origin != origin) or environ.get("HTTP_SEC_FETCH_SITE") == "cross-site":
             raise HttpError(403, "Open Daymark directly to use sync.")
         token, kind = tokens(environ, cookie_name)
@@ -386,7 +417,7 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
                         **db.google_options(account["id"])}
                        if account and kind == "browser" else None)
             return json_response(200, {"version": 1, "registration": registration, "account": profile,
-                                       "google": bool(google), "email": bool(email_delivery)})
+                                       "google": bool(google), "email": bool(email_delivery), "activitySync": True})
         if method == "POST" and endpoint == "email/start":
             return start_email(environ, db, kind, account, ip)
         if method == "POST" and endpoint == "google/start":
@@ -409,13 +440,28 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
             return watch(environ, method, account, db)
         if kind != "browser":
             raise HttpError(403, "Open Daymark on a phone or computer for this setting.")
-        if method != "POST" or endpoint not in ("logout", "pair", "unpair", "sync", "account/delete", "account/email"):
+        if method != "POST" or endpoint not in ("logout", "pair", "unpair", "sync", "account/delete", "account/email",
+                                                "activity/pair", "activity/devices", "activity/revoke"):
             raise HttpError(404, "Endpoint not found.")
 
         body = payload(environ, MAX_BYTES if endpoint == "sync" else 16384)
         key = account["id"]
         if body.get("account") != key:
             raise HttpError(409, "The signed-in account has changed.")
+        if endpoint == "activity/pair":
+            rate.check("activity-pair:" + key, 10)
+            source = body.get("source")
+            if source not in ("browser", "android"):
+                raise HttpError(400, "Choose a browser or Android tracker.")
+            return json_response(200, {"code": db.pair_activity(key, source)})
+        if endpoint == "activity/devices":
+            return json_response(200, {"devices": db.activity_devices(key)})
+        if endpoint == "activity/revoke":
+            device = body.get("device")
+            if not isinstance(device, str) or not DEVICE_PATTERN.fullmatch(device):
+                raise HttpError(400, "Invalid tracker.")
+            db.revoke_activity(key, device)
+            return json_response(200, {"revoked": True})
         if endpoint == "logout":
             db.logout(token)
             return json_response(200, {}, [cookie("", 0)])

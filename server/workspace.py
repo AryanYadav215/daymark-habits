@@ -77,6 +77,9 @@ def read_usage(items):
         key = (device, day, site)
         require(key not in rows)
         rows[key] = {"device": device, "day": day, "site": site, "seconds": seconds, "lessons": lessons}
+        if "source" in row:
+            require(row["source"] in ("browser", "android"))
+            rows[key]["source"] = row["source"]
     return rows
 
 
@@ -302,6 +305,8 @@ def apply_command(state, command):
             if previous:
                 row["seconds"] = max(previous["seconds"], row["seconds"])
                 row["lessons"] = max(previous["lessons"], row["lessons"])
+                if "source" in previous:
+                    row["source"] = previous["source"]
             rows[row_key] = row
         require(len(rows) <= MAX_USAGE_ROWS)
         state["siteUsage"] = list(rows.values())

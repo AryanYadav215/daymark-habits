@@ -118,6 +118,42 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(snapshot["snapshot"]["siteUsage"], [])
 
+    def test_automatic_activity_uploads_share_totals_without_workspace_access(self):
+        account, desktop = self.register("trackers")
+        _, phone_headers, _ = self.api("login", {"identifier": "trackers@example.test", "password": PASSWORD})
+        phone = phone_headers["Set-Cookie"].split(";")[0]
+        device = str(uuid4())
+        extension = "chrome-extension://" + "a" * 32
+
+        def pair(source, tracker, client_origin=ORIGIN):
+            status, _, pending = self.api("activity/pair", {"account": account, "source": source}, cookie=desktop)
+            self.assertEqual(status, 200)
+            body = {"code": pending["code"], "source": source, "device": tracker}
+            self.assertEqual(self.api("activity/claim", body, origin="https://unrelated.example")[0], 403)
+            self.assertEqual(self.api("claim", {"code": pending["code"]})[0], 401)
+            status, _, result = self.api("activity/claim", body, origin=client_origin)
+            self.assertEqual(status, 200)
+            self.assertEqual(self.api("activity/claim", body, origin=client_origin)[0], 401)
+            return result["token"]
+
+        browser = pair("browser", device, extension)
+        android = pair("android", str(uuid4()), None)
+        rows = {"rows": [{"day": DAY, "site": "youtube.com", "seconds": 180}]}
+        self.assertEqual(self.api("activity/upload", rows, token=browser, origin=extension)[0], 200)
+        self.assertEqual(self.api("activity/upload", rows, token=browser, origin=extension)[0], 200)
+        self.assertEqual(self.api("activity/upload", rows, token=android, origin=None)[0], 200)
+        self.assertEqual(self.api("activity/upload", rows, origin=extension, cookie=desktop)[0], 401)
+        self.assertEqual(self.api("sync", {"account": account, "batch": []}, token=browser)[0], 401)
+        self.assertEqual(self.api("watch", {"day": DAY, "batch": []}, token=android)[0], 401)
+        status, _, reply = self.api("sync", {"account": account, "batch": []}, cookie=phone)
+        self.assertEqual(status, 200)
+        self.assertEqual(reply["revision"], 2)
+        self.assertEqual({row["source"]: row["seconds"] for row in reply["snapshot"]["siteUsage"]},
+                         {"browser": 180, "android": 180})
+        self.assertEqual(self.api("activity/revoke", {"account": account, "device": device}, cookie=desktop)[0], 200)
+        self.assertEqual(self.api("activity/upload", rows, token=browser, origin=extension)[0], 401)
+        self.assertEqual(self.api("activity/upload", rows, token=android, origin=None)[0], 200)
+
     def test_field_journal_syncs_and_rejects_partial_captures(self):
         account, desktop = self.register("journal")
         _, headers, _ = self.api("login", {"identifier": "journal@example.test", "password": PASSWORD})
