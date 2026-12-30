@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Daymark Site Activity",
+  "version": "1.0.0",
+  "description": "Measure foreground time on sites you choose and export daily totals to Daymark.",
+  "minimum_chrome_version": "120",
+  "incognito": "not_allowed",
+  "permissions": ["alarms", "idle", "storage"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": {"service_worker": "background.mjs", "type": "module"},
+  "action": {"default_title": "Daymark Site Activity", "default_popup": "popup.html"}
+}

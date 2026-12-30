@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daymark Site Activity</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.mjs"></script>
+</head>
+<body>
+  <header><h1>Site activity</h1><label><input id="pause" type="checkbox" disabled> Pause</label></header>
+  <p>Measure foreground time on sites you choose. Only the domain, date, and total time are saved.</p>
+  <div id="presets"><button value="youtube.com">YouTube +</button><button value="instagram.com">Instagram +</button></div>
+  <form id="connect">
+    <label for="host">Learning site or other domain</label>
+    <div><input id="host" placeholder="khanacademy.org" required maxlength="253"><button>Add site</button></div>
+  </form>
+  <ul id="sites" aria-label="Connected sites"></ul>
+  <footer><button id="export" disabled>Export for Daymark</button><p>In Daymark, open Progress → Import browser activity.</p></footer>
+  <p id="status" role="status"></p>
+</body>
+</html>

@@ -1,0 +1,18 @@
+:root {font:14px/1.45 system-ui,sans-serif;color:#18352e;background:#f3f1e7}
+body {width:310px;margin:0;padding:15px}
+header,li,form div {display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1 {font:25px Georgia,serif;margin:0}
+p {margin:9px 0}
+input,button {font:inherit;color:inherit}
+button {border:1px solid #9da897;border-radius:4px;background:#faf8ed;padding:5px 8px;cursor:pointer}
+button:hover:not(:disabled) {background:#dce5d4}
+button:disabled {opacity:.55;cursor:default}
+#presets {display:flex;gap:6px;margin:10px 0}
+form label {display:block;margin:0 0 5px;font-size:12px}
+form input {flex:1;min-width:0;padding:5px;border:1px solid #9da897;border-radius:4px;background:#fffef6}
+ul {padding:0;list-style:none}
+li {padding:5px 0;border-top:1px solid #c9cfbf;overflow-wrap:anywhere}
+li button {flex:none;font-size:12px}
+footer {padding-top:8px;border-top:1px solid #c9cfbf;font-size:12px}
+#export {background:#254f3d;color:white}
+#status {min-height:18px;margin-bottom:0}
