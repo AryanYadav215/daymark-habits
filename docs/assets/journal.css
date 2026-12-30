@@ -1,0 +1,150 @@
+/* Paper, pine ink and the orange used for trail markings. */
+:root {
+  --paper:#f3f1e7; --ink:#18352e; --orange:#b53c1d; --stroke:#cbcdbf;
+  --primary:#235746; --muted:#505e53; --subtle:#586459; --sand:#f3d08a;
+}
+body {background:var(--paper);color:var(--ink);color-scheme:light}
+.sidebar {background:#14382e;color:#f6f2de;border:0;min-height:61px}
+.brand {font-style:italic;font-size:30px;gap:8px}
+.brand img {width:29px;height:29px;filter:grayscale(1) sepia(.8) brightness(1.3)}
+#nav {border:0;background:transparent;gap:8px;padding:0}
+.nav-link {color:#dce5d7;border-radius:3px}
+.nav-link:hover {background:#244939}
+.nav-link[aria-current=page] {background:#d9e3cd;color:#14382e}
+.sidebar .local-note,.sidebar .source-link {color:#dbe4d7}
+.workspace {max-width:1380px;padding-top:22px}
+.page-header {margin-bottom:16px}
+h1 {font:normal clamp(35px,4.4vw,59px)/1 var(--serif);letter-spacing:-.065em}
+.button.primary {background:#b84223;color:#fff9ec}
+.button.ghost,.date-switch {background:#f9f7ef;border-color:var(--stroke);color:var(--ink)}
+.date-switch button {color:var(--ink)}
+.date-switch button:hover:not(:disabled) {background:#dce1d4;color:var(--ink)}
+.badge {background:transparent;color:#586357}.badge::before{background:#647b5e}
+.opening,.dashboard {grid-template-columns:minmax(0,1.85fr) minmax(280px,1fr);gap:18px}
+.panel,.almanac {border-radius:6px;box-shadow:none}
+.panel {background:#faf9f1}
+.panel h2 {font:normal 26px/1.1 var(--serif);letter-spacing:-.045em}
+.panel-head {padding:17px 19px 12px}
+.opening {margin-bottom:0}
+.almanac {padding:0;display:grid;grid-template:1fr auto / minmax(0,1fr);justify-content:stretch;background:#14392e;border:1px solid #254739;color:#fff5d9}
+.mountain-face {position:relative;isolation:isolate;display:flex;align-items:end;min-height:clamp(225px,21vw,305px);overflow:hidden}
+.relief,.plate,.plate svg {position:absolute;inset:0;width:100%;height:100%}
+.relief {z-index:-1;overflow:hidden}
+.plate {background:url("./alpine.webp") center/100% 100%;transform:scale(1.035) translate(calc(var(--pointer-x,0)*-4px),calc(var(--pointer-y,0)*-3px));transition:transform .28s ease-out}
+.relief::after {content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0c2c2399,transparent 57%),linear-gradient(0deg,#0a2a1f4d,transparent 42%);pointer-events:none}
+.route-line,.route-done {fill:none;stroke:#faf3cd;stroke-width:2.7;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;filter:drop-shadow(0 1px 2px #12372b)}
+.route-line {stroke-dasharray:2 5}
+.route-done {stroke:#ff9260;stroke-width:3.5}
+.pin {position:absolute;width:13px;height:13px;border:3px solid #fff7d6;background:#bb441f;border-radius:50%;translate:-50% -50%;box-shadow:0 0 0 4px #2b412f8c}
+.almanac-main {padding:24px clamp(17px,2.5vw,32px);max-width:65%;text-shadow:0 1px 4px #153026}
+.almanac-weekday,.ordinal,.ascent-readout span,.intention-line>span,.book-spread small,.muscles,.logbook li small {font:600 10px/1.5 var(--mono);letter-spacing:.10em;text-transform:uppercase}
+.almanac-weekday {color:#ffe4ac}
+.almanac-weekday span {padding-inline:3px}
+.almanac h2 {font:normal clamp(53px,5.8vw,88px)/.98 var(--serif);letter-spacing:-.076em;margin:4px 0}
+.ordinal {color:#d8e9d7;font-weight:400;letter-spacing:.045em}
+.ascent-readout {display:inline-flex;align-items:baseline;gap:9px;margin-top:22px;padding:0 0 3px;color:#fff9db;border:0;border-bottom:1px solid #d8debb88;background:transparent}
+.ascent-readout strong {font:normal 27px/1 var(--serif)}
+.ascent-readout em {font-size:.62em;font-style:normal}.ascent-readout:hover {color:#ffcf91}
+.ascent-readout span {font-size:9px}
+.day-strip {border:0;border-top:1px solid #678571;border-radius:0;margin:0;padding:0;gap:0;background:#153a30;box-shadow:none}
+.day-chip {min-height:55px;border:0;border-right:1px solid #ffffff26;border-radius:0;align-content:center}
+.day-chip strong {font-size:19px}.day-chip>span:first-child {color:#cfdbcc}
+.day-chip[aria-pressed=true] {background:#f4d79e;box-shadow:inset 0 -3px #bd502a}
+.day-chip:disabled {opacity:.52}
+.planner {position:relative;border-color:#babcac;background:repeating-linear-gradient(0deg,transparent 0 29px,#6d746c13 29px 30px),#faf7e8}
+.planner .panel-head small {color:#485746}
+.planner #add-task {margin-top:auto}
+.plan-progress {background:#dcddce}.plan-progress span {background:#4d7457}
+.task {border-color:#52644824}.task button {color:var(--ink)}.task button span {border-color:#7f8a77}
+.task button[aria-pressed=true] {color:#677268}.task button[aria-pressed=true] span {background:#cedeae}
+#add-task {background:#fffdf4;border-color:#b5bcab}#add-task input,#add-task button {color:var(--ink)}
+.capture-launch {display:flex;align-items:center;justify-content:space-between;gap:8px;border:0;border-top:1px solid #9cae97;background:#dbe3ce;color:var(--ink);min-height:47px;padding:10px 17px;text-align:left;font-weight:680}
+.capture-launch span {font-size:21px}.capture-launch:hover {background:#cedbc0}
+.intention-line {display:flex;align-items:baseline;gap:14px;margin:14px 0;padding:7px 0 10px;border-bottom:1px solid #bbc1b2}
+.intention-line>span {flex:none;color:#596b58}
+.intention-line button {border:0;background:none;text-align:left;color:var(--ink);font:italic 18px/1.35 var(--serif);padding:3px 0;overflow-wrap:anywhere}
+.intention-line .icon {width:13px;height:13px;margin-left:5px}
+.metrics {gap:14px;margin-bottom:16px}
+.metric,.metric.sleep,.metric.reading {--ink:#285c61;background:#d9e5df;border-color:#aabfb3;box-shadow:inset 0 3px var(--ink)}
+.metric.sleep {--ink:#494f69;background:#e1e2e8;border-color:#bfc1cb}
+.metric.reading {--ink:#78482a;background:#ecdfc7;border-color:#d0bfa4}
+.metric h2 {font:650 11px/1.5 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.metric-reading button,.metric-reading span {color:var(--ink)}
+.metric-footer button {background:#ffffff60;border-color:#697f755c;color:var(--ink);min-height:30px}
+.segments {background:#172a3022}.metric-art {filter:drop-shadow(2px 4px 2px #36413a47)}
+.sleep .metric-art i {box-shadow:-9px 5px 0 1px #787c9d}.sleep .metric-art b,.sleep .metric-art em {background:#757995}
+.water .metric-art {border-color:#4e8595}.water .metric-art i {background:#76afc0}
+.habit-name,.field {color:var(--ink)}.habit-row {border-color:#cfd2c5}
+.habit-row:has(.check[aria-pressed=true]) .habit-name {color:#59675c}
+.habit-symbol {background:#e6e8d9;color:#49644b;border-radius:50%}
+.check {border-color:#819384;background:transparent}
+.check[aria-pressed=true] {background:#335b46;color:#fff9df;box-shadow:none}
+.goal {background:#f2f1e6;border-radius:3px}
+.meter,.meter::-webkit-progress-bar {background:#d8dece}
+.meter::-webkit-progress-value {background:#587958}.meter::-moz-progress-bar {background:#587958}
+.chart-track {background:repeating-linear-gradient(to top,#dce1d3 0 8px,#e9ece2 8px 9px);box-shadow:none}
+.chart-fill {background:#759278;box-shadow:inset -4px 0 #536d57}
+.chart-day.is-today .chart-fill {background:#ce704a;box-shadow:inset -4px 0 #a25035}
+.chart-day[aria-pressed=true] .chart-track {border-color:#747d66}
+.streak-card {background:#e5eadb}.streak-card .habit-symbol {background:#f1d5aa;color:#924820}
+.logbook ul {list-style:none;margin:0;padding:0 18px 14px}
+.logbook li {display:grid;grid-template-columns:80px 1fr auto;align-items:center;gap:9px;border-top:1px solid var(--stroke);font-size:14px;overflow-wrap:anywhere}
+.logbook li small,.muscles {color:#365746}.muscles {margin:0 18px 12px;font-size:10px}
+.training-map {display:flex;align-items:center;justify-content:center;gap:28px;margin:0 17px 13px;padding:10px 14px;background-color:#e4e9da;background-image:linear-gradient(#6a84651a 1px,transparent 1px),linear-gradient(90deg,#6a84651a 1px,transparent 1px);background-size:15px 15px}
+.training-map svg {height:132px;width:84px;fill:#becbb7;stroke:#6c846b;stroke-width:.75}
+.training-map svg g {fill:#cdd7c3}.training-map svg .worked {fill:#d27348;stroke:#864e34}
+.training-map small {font:10px var(--mono);text-transform:uppercase;letter-spacing:.1em}
+.training-map strong {display:block;margin:6px 0 11px;font:22px var(--serif)}
+.body-sides {display:inline-flex;border:1px solid #92a38b;border-radius:3px;overflow:hidden}
+.body-sides button {background:#f5f6eb;border:0;color:#354d3a;padding:6px 10px;font-size:12px}
+.body-sides [aria-pressed=true] {background:#31563e;color:white}
+.set-list {grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;padding-bottom:10px}
+.set-list button {background:#e4eadc;border:1px solid #a8b8a5;color:#2a4938;border-radius:3px;padding:5px 9px;font:12px var(--mono)}
+.set-list button span {display:block;font-size:10px;margin-bottom:3px}
+.milestones {display:grid;justify-items:start;gap:3px;margin-top:9px}
+.milestones button[aria-pressed] {border:0;padding:5px 0;text-align:left;color:var(--ink);background:transparent}
+.milestones button[aria-pressed=true] {text-decoration:line-through}
+.replay-print {min-height:130px;padding:18px;display:grid;align-content:end;color:#fffae5;background:linear-gradient(90deg,#10392ecf,transparent),url("./alpine.webp") center/cover}
+.replay-print strong {font:48px/1 var(--serif)}.replay-list {margin:0;padding-left:20px}.replay-list:empty {display:none}
+.book-spread {display:grid;grid-template-columns:1fr 1fr;background:#e7d5b0;margin:0 16px 16px;box-shadow:0 3px 0 #b6aa8d}
+.book-spread>div {min-width:0;padding:15px;background:linear-gradient(90deg,#f4e9cc 80%,#ddd0ae)}
+.book-spread>div+div {background:linear-gradient(90deg,#d8cba9,#f5ecd4 12%)}
+.book-spread h3 {font:italic 24px/1.1 var(--serif);margin-top:16px;overflow-wrap:anywhere}
+.book-spread strong {display:block;font:30px var(--serif)}.book-spread small {font-size:9px;letter-spacing:.03em}
+.week-agenda,.reflection,[data-view=goals] .bookshelf {margin-top:17px}
+.agenda-days {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:0 16px 16px;gap:6px}
+.agenda-days>div {min-width:0;border-top:2px solid #608065;background:#e9ecdd;padding:6px}
+.agenda-days button {font:600 12px var(--mono);width:100%;min-height:38px;border:0;text-align:left;color:var(--ink);background:transparent}
+.agenda-task {display:flex;border-top:1px solid #c5cdbb;align-items:center}
+.agenda-task button {min-width:0;font-family:inherit;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.agenda-task button[aria-pressed=true] {text-decoration:line-through;color:var(--muted)}
+.agenda-task button:last-child {width:22px;flex:none;padding:2px}.agenda-task .icon {width:12px;height:12px}
+.reflection p {margin:0 18px 18px;white-space:pre-wrap;overflow-wrap:anywhere}
+dialog {background:#f8f6eb;color:var(--ink)}
+.field input,.field select,.field textarea {color:var(--ink);background:#fffef6;border:1px solid #9ba99a;border-radius:4px}
+.field textarea {font:inherit;line-height:1.6;width:100%;resize:vertical;padding:9px}
+.capture-row {display:grid;grid-template-columns:1.8fr 1fr;gap:10px}.form-error {color:#963719!important}
+.toast {background:#173e30;color:#fff8dd}
+.button.icon-only:hover,.metric-footer button:hover:not(:disabled) {background:#b4c7ad55}
+.empty {padding-top:6px}.text-button {color:#335e47}
+:focus-visible {outline-color:#c65c2c}
+@media (max-width:850px) {.opening,.dashboard {grid-template-columns:minmax(0,1.5fr) minmax(235px,1fr)}}
+@media (max-width:700px) {
+  .workspace {padding-top:16px}.sidebar {min-height:50px}
+  #nav {background:#14382e;padding:6px 6px max(6px,env(safe-area-inset-bottom));gap:3px}
+  .opening,.dashboard {grid-template-columns:minmax(0,1fr);gap:12px}
+  .almanac {padding:0}.mountain-face {min-height:200px}
+  .plate {width:max(100%,460px);left:auto;right:0}.almanac-main {padding:18px 15px;max-width:78%}
+  .almanac h2 {font-size:50px}.ascent-readout {margin-top:15px}
+  .day-chip {min-height:48px}.metrics {gap:7px}
+  .metric h2 {font-size:9px}.panel-head {padding:14px 15px 11px}
+  .agenda-days {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .intention-line {margin:9px 0}.capture-row {grid-template-columns:1.6fr 1fr}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .capture-launch span,.ascent-readout {transition:transform .18s}
+  .capture-launch:hover span {transform:translate(2px,-2px)}
+  .ascent-readout:hover {transform:translateY(-2px)}
+  .pin.progress-updated {animation:arrive .65s ease-out}
+  @keyframes arrive {from {box-shadow:0 0 0 14px #f59f59b0} to {box-shadow:0 0 0 4px #2b412f8c}}
+}

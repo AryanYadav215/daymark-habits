@@ -49,63 +49,6 @@ h1 {font:500 clamp(29px,3.3vw,42px)/1.15 var(--serif);letter-spacing:-.046em}
   padding:21px 25px 17px;background:#22232c;color:#fff4e6;border-color:#b98ca958;
   box-shadow:0 16px 38px -20px #08060b,inset 0 1px #ffffff4a;
 }
-.landscape {
-  position:absolute;inset:-8%;z-index:-2;
-  background:url("./dusk.png") 64% 51%/cover no-repeat;
-  transform:translate3d(calc(var(--pointer-x, 0) * -13px),calc(var(--pointer-y, 0) * -8px),0);
-  transition:transform .28s ease-out;
-}
-.almanac::after {
-  content:"";position:absolute;inset:0;z-index:-1;
-  background:linear-gradient(90deg,#151322ef,#2019299c 42%,#2b21343e 77%),
-    linear-gradient(0deg,#121221ed,transparent 61%);
-}
-.almanac-main {display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:center;gap:8px}
-.almanac-date {min-width:0}
-.almanac-weekday,.metric h2 {font:600 10px/1.4 var(--mono);letter-spacing:.15em;text-transform:uppercase}
-.almanac-weekday {color:#e6dbd3}
-.almanac-weekday span {color:#c9a78f}
-.almanac h2 {font:normal clamp(42px,5.3vw,74px)/1.07 var(--serif);letter-spacing:-.06em;margin:4px 0 12px}
-.year {width:min(200px,100%)}
-.year div {display:flex;justify-content:space-between;align-items:baseline;font-size:12px;color:#ddd4d0}
-.year strong {color:#fde0a7;font:600 12px var(--mono)}
-.year progress {display:block;appearance:none;width:100%;height:4px;margin:7px 0 4px;border:0;background:#504951;border-radius:4px}
-.year progress::-webkit-progress-bar {background:#504951;border-radius:4px}
-.year progress::-webkit-progress-value {background:var(--sand);border-radius:4px}
-.year progress::-moz-progress-bar {background:var(--sand)}
-.progress-stage {
-  position:relative;display:grid;place-items:center;width:100%;min-height:160px;
-  perspective:650px;
-}
-.progress-stage::before {
-  content:"";position:absolute;width:min(100%,205px);aspect-ratio:3;border-radius:50%;
-  border:1px solid #ffe0c872;transform:rotate(-16deg);box-shadow:0 0 19px #f6acb136;
-}
-.progress-disc {
-  position:relative;isolation:isolate;display:grid;place-items:center;width:clamp(94px,12vw,142px);aspect-ratio:1;
-  border:1px solid #f4d6c7b5;border-radius:50%;color:#fff1e5;background:#4d3b59;padding:0;
-  box-shadow:0 4px #b58592,0 7px #7e586f,0 11px #432d50,0 22px 22px #100c1aad;
-  transform:translate3d(calc(var(--pointer-x, 0) * 8px),calc(var(--pointer-y, 0) * 6px),0)
-    rotateX(calc(13deg - var(--pointer-y, 0) * 10deg)) rotateY(calc(-13deg + var(--pointer-x, 0) * 10deg));
-  transition:transform .23s ease-out,filter .2s,scale .16s;
-}
-.progress-disc::before,.progress-disc::after {content:"";position:absolute;border-radius:50%;z-index:-1}
-.progress-disc::before {
-  inset:1px;
-  background:conic-gradient(from -32deg,#ffe0aa 0,#f3b9be min(var(--progress),38%),#c39dda var(--progress),
-    #50405c var(--progress) 100%);
-  box-shadow:inset 0 0 0 1px #ffe7e563,inset 0 -6px 14px #26153063;
-}
-.progress-disc::after {
-  inset:10%;
-  background:radial-gradient(circle at 35% 18%,#513951,#231b32 65%);
-  box-shadow:inset 0 2px 6px #100b17d4,0 1px 0 #fff4e585;
-}
-.progress-disc > span {display:grid;justify-items:center;gap:2px}
-.progress-disc strong {font:500 clamp(30px,4vw,47px)/1 var(--serif);letter-spacing:-.07em}
-.progress-disc small {color:#e8d8e5;font:10px/1.1 var(--mono)}
-.progress-disc:hover {filter:brightness(1.12)}
-.progress-disc:active:not(:disabled) {scale:.96}
 .day-strip {
   display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;
   width:100%;margin:17px 0 0;padding:5px;
@@ -237,8 +180,6 @@ button:active:not(:disabled, .progress-disc) {transform:translateY(1px)}
   .metric-footer{flex-wrap:wrap}.segments{flex-basis:100%;margin:0 0 4px}.metric-footer button{flex:1;height:29px}
   .metric{padding:12px 9px}.metric h2{font-size:9px;letter-spacing:.04em;gap:4px}.metric h2 .icon{width:12px}
   .page-header{flex-wrap:wrap;gap:9px}.header-actions{gap:5px}.badge{display:none}.toast{bottom:62px}
-  .almanac-main{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}.progress-stage{min-height:120px}
-  .progress-disc{width:100px}.progress-disc strong{font-size:33px}.progress-disc small{font-size:9px}
   .day-strip{gap:3px;padding:4px}.day-chip{min-height:44px;align-content:center}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}.almanac{--pointer-x:0!important;--pointer-y:0!important}}

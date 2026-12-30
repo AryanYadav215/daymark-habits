@@ -2,6 +2,7 @@ import {
   dayEntry, dayProgress, formatDay, formatNumber, formatRange, fromKey, isDue, KINDS, metrics, scheduleAt, scheduleLabel,
   streak, WEEKDAYS, weekOf,
 } from "./model.mjs";
+import { categories, muscleGroup, taskTime } from "./capture.mjs";
 
 const shapes = {
   today: '<rect x="3.5" y="5.5" width="17" height="15" rx="2"/><path d="M7 3v5m10-5v5M4 10h16m-11 5h6"/>',
@@ -50,7 +51,7 @@ export function sidebar(demo, account) {
 export function header(view, today, demo, day = today) {
   const action = view === "settings" || view === "quick" ? "" : view === "goals" ? "goal" : "habit";
   return `
-    <div><h1>${view === "today" ? "Daily overview" : views[view]}</h1></div>
+    <div><h1>${view === "today" ? "Field journal" : views[view]}</h1></div>
     <div class="header-actions">
       ${view === "today" ? `<div class="date-switch">
         <button data-action="day-prev" aria-label="Previous day">${icon("left")}</button>
@@ -140,6 +141,8 @@ function goalCard(goal, habits, editable) {
       <p class="goal-meta">${formatNumber(goal.current)} / ${formatNumber(goal.target)}${units}${linked ? ` · ${linked} linked ${linked === 1 ? "habit" : "habits"}` : ""}</p>
     </div>${editable ? editButton("goal", goal) : ""}</div>
     <progress class="meter" aria-label="${escape(goal.name)} progress" max="${goal.target}" value="${Math.min(goal.current, goal.target)}"></progress>
+    ${editable ? `<div class="milestones">${(goal.steps ?? []).map((s) => `<button data-action="toggle-step" data-id="${goal.id}" data-key="${s.id}" aria-pressed="${s.done}"><span aria-hidden="true">${s.done ? "✓" : "○"}</span> ${escape(s.text)}</button>`).join("")}
+      <button class="text-button" data-action="add-step" data-id="${goal.id}">Add milestone +</button></div>` : ""}
   </div>`;
 }
 
@@ -167,16 +170,74 @@ function metricCard(id, entry) {
     </section>`;
 }
 
+function sortedTasks(entry) {
+  return [...entry.tasks].sort((a, b) => (taskTime(a.text) || "99").localeCompare(taskTime(b.text) || "99"));
+}
+
 function planner(entry) {
   const done = entry.tasks.filter((task) => task.done).length;
-  return `<section class="panel planner"><div class="panel-head"><h2>Daily plan</h2><small>${done} / ${entry.tasks.length} done</small></div>
+  return `<section class="panel planner"><div class="panel-head"><h2>Day plan</h2><small>${done} / ${entry.tasks.length} done</small></div>
     ${entry.tasks.length ? `<div class="plan-progress" aria-hidden="true"><span style="width:${done / entry.tasks.length * 100}%"></span></div>` : ""}
-    <div class="tasks">${entry.tasks.length ? entry.tasks.map((task) => `<div class="task">
+    <div class="tasks">${entry.tasks.length ? sortedTasks(entry).map((task) => `<div class="task">
       <button data-action="task-toggle" data-id="${task.id}" aria-pressed="${task.done}"><span>${task.done ? icon("check") : ""}</span>${escape(task.text)}</button>
       <button class="remove-task" data-action="task-remove" data-id="${task.id}" aria-label="Remove ${escape(task.text)}">${icon("close")}</button>
     </div>`).join("") : '<p class="empty">What would you like to get done?</p>'}</div>
     <form id="add-task"><input name="task" required maxlength="80" aria-label="Task name" placeholder="Add a task…" autocomplete="off"><button aria-label="Add task">${icon("plus")}</button></form>
+    <button class="capture-launch" data-action="capture">Plan or log a sentence <span aria-hidden="true">↗</span></button>
     </section>`;
+}
+
+function ascent(percent) {
+  const trail = [[38,92],[49,83],[46,76],[61,66],[57,57],[68,44],[65,40],[72,27],[71,20],[75.8,5]];
+  const position = percent / 100 * (trail.length - 1);
+  const index = Math.floor(position);
+  const start = trail[index], end = trail[index + 1] ?? start;
+  const marker = start.map((v, i) => v + (end[i] - v) * (position - index));
+  const points = (line) => line.map((pair) => pair.join(",")).join(" ");
+  return `<div class="relief" aria-hidden="true"><div class="plate">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline class="route-line" points="${points(trail)}"/>
+      <polyline class="route-done" points="${points([...trail.slice(0, index + 1), marker])}"/></svg>
+    <i class="pin" style="left:${marker[0]}%;top:${marker[1]}%"></i></div></div>`;
+}
+
+const bodyRegions = {
+  Chest: "M32 40 Q41 35 48 40 L47 51 Q38 54 31 49Z",
+  Shoulders: "M31 36 Q23 37 23 53 L31 50 36 39Z",
+  Arms: "M23 52 L31 51 27 70 18 88 14 86 20 65Z",
+  Core: "M34 54 L47 55 47 77 39 79Z",
+  Legs: "M36 84 L48 85 45 106 41 122 37 146 31 147 33 124 31 105Z",
+  Back: "M31 40 L47 38 47 63 42 73 35 61Z",
+  "Posterior chain": "M36 75 L47 75 47 93 43 107 37 117 33 99Z",
+};
+
+function trainingMap(muscles, side) {
+  const groups = side === "back" ? ["Shoulders","Arms","Legs","Back","Posterior chain"] : ["Shoulders","Arms","Chest","Core","Legs"];
+  return `<div class="training-map"><svg viewBox="0 0 96 154" aria-hidden="true">
+    <ellipse cx="48" cy="19" rx="10" ry="13"/><path d="M42 29h12l1 6 10 2 9 9 9 39-5 6-12-22-4-11-2 15 5 25-3 27 3 23-10 1-6-43-1-7-2 7-5 43-10-1 3-23-3-27 5-25-2-15-5 14-11 20-6-6 10-40 9-8 10-2Z"/>
+    ${groups.map((group) => `<g class="${muscles.includes(group) ? "worked" : ""}"><path d="${bodyRegions[group]}"/><path transform="translate(96 0) scale(-1 1)" d="${bodyRegions[group]}"/></g>`).join("")}</svg>
+    <div><small>Training map</small><strong>${muscles.join(" · ")}</strong><div class="body-sides" role="group" aria-label="Muscle map view">
+    ${["front","back"].map((s) => `<button data-action="body-side" data-key="${s}" aria-pressed="${s === side}">${s === "front" ? "Front" : "Back"}</button>`).join("")}</div></div></div>`;
+}
+
+function activityLog(entry, side) {
+  const records = entry.records ?? [];
+  const muscles = [...new Set(records.filter((r) => r.kind === "workout").map((r) => muscleGroup(r.text)))];
+  return `<section class="panel logbook"><div class="panel-head"><h2>Activity log</h2><button class="text-button" data-action="capture">Add entry ↗</button></div>
+    ${muscles.length ? trainingMap(muscles, side) : ""}
+    ${records.length ? `<ul>${records.map((r) => `<li><small>${categories[r.kind]}</small><span>${escape(r.text)}</span><button class="button icon-only" data-action="record-remove" data-id="${r.id}" aria-label="Remove ${escape(r.text)}">${icon("close")}</button>
+      ${r.sets ? `<div class="set-list">${r.sets.map((set,i) => `<button data-action="edit-set" data-id="${r.id}" data-key="${i}" aria-label="Edit set ${i+1}, ${set.reps} reps at ${set.load} ${r.unit}, ${set.done ? "complete" : "pending"}">
+        <span>${set.done ? "✓" : "○"} Set ${i+1}</span>${set.reps} × ${set.load} ${r.unit}</button>`).join("")}</div>` : ""}</li>`).join("")}</ul>`
+      : '<p class="empty">Log a workout, meal, or supplement to start this day’s record.</p>'}</section>`;
+}
+
+function bookshelf(state) {
+  const books = state.goals.filter((g) => g.unit === "pages");
+  return `<section class="panel bookshelf"><div class="panel-head"><h2>Reading shelf</h2><button class="text-button" data-action="add-book">Add book +</button></div>
+    ${books.length ? books.map((book) => `<div class="book-spread"><div><small>Currently reading</small><h3>${escape(book.name)}</h3></div>
+      <div><strong>${formatNumber(book.current)}</strong><small>of ${formatNumber(book.target)} pages</small>
+      <progress class="meter" max="${book.target}" value="${Math.min(book.current, book.target)}" aria-label="${escape(book.name)} reading progress"></progress>
+      <button class="text-button" data-action="book-pages" data-id="${book.id}" ${book.current >= book.target ? "disabled" : ""}>${book.current >= book.target ? "Finished ✓" : "Log pages +"}</button></div></div>`).join("")
+      : '<p class="empty">Add a title and pick up from your last page.</p>'}</section>`;
 }
 
 export function quickView(state, day) {
@@ -191,7 +252,7 @@ export function quickView(state, day) {
   </section>`;
 }
 
-export function todayView(state, today, selectedDay = today) {
+export function todayView(state, today, selectedDay = today, side = "front") {
   const { habits, goals } = state;
   const { due, done, total, percent } = dayProgress(habits, selectedDay);
   const entry = dayEntry(state, selectedDay);
@@ -203,24 +264,23 @@ export function todayView(state, today, selectedDay = today) {
   const unscheduled = habits.filter((habit) => !due.includes(habit));
   return `
     <div class="opening"><section class="almanac" data-parallax aria-label="${formatDay(selectedDay)}">
-      <div class="landscape" aria-hidden="true"></div>
+      <div class="mountain-face">${ascent(percent)}
       <div class="almanac-main">
         <div class="almanac-date">
           <p class="almanac-weekday">${date.toLocaleDateString("en-US", {weekday:"long"})} <span>·</span> ${year}</p>
           <h2>${date.toLocaleDateString("en-US", {month:"short", day:"numeric"})}</h2>
-          <div class="year"><div><span>Year progress</span><strong>${Math.floor(ordinal / length * 100)}%</strong></div>
-          <progress max="${length}" value="${ordinal}" aria-label="Year progress"></progress>
-          <small>Day ${ordinal} of ${length}</small></div>
+          <div class="ordinal">Day ${ordinal} / ${length}</div>
         </div>
-        <div class="progress-stage">
-          <button class="progress-disc" type="button" data-action="jump-to-habits" style="--progress:${percent}%"
+        <div class="ascent-stat">
+          <button class="ascent-readout" type="button" data-action="jump-to-habits"
             aria-label="${done} of ${total} habits complete. Jump to habit check-in.">
-            <span><strong>${percent}%</strong><small>${done} / ${total} habits</small></span>
+            <strong>${percent}<em>%</em></strong><span>${done} / ${total} habits ↗</span>
           </button>
         </div>
-      </div>
+      </div></div>
       ${dayStrip(habits, today, selectedDay)}
     </section>${planner(entry)}</div>
+    <div class="intention-line"><span>Day’s focus</span><button data-action="intention">${escape(entry.intention || "Set an intention")} ${icon("edit")}</button></div>
     <div class="metrics">${Object.keys(metrics).map((id) => metricCard(id, entry)).join("")}</div>
     <div class="dashboard">
       <div class="stack">
@@ -231,13 +291,14 @@ export function todayView(state, today, selectedDay = today) {
             : '<p class="empty">No habits scheduled for this day. <button class="text-button" data-action="edit-habit">Add a habit</button></p>'}
           ${unscheduled.length ? '<p class="empty"><a class="text-button" href="#week">See all habits in your week</a></p>' : ""}
         </section>
-        ${goalSection(state)}
+        ${activityLog(entry,side)}${goalSection(state)}
       </div>
-      <div class="stack">${weeklyCard(habits, today, selectedDay)}${streakCard(habits, today)}</div>
+      <div class="stack">${weeklyCard(habits, today, selectedDay)}${streakCard(habits, today)}${bookshelf(state)}</div>
     </div>`;
 }
 
-export function weekView({ habits }, today, offset) {
+export function weekView(state, today, offset) {
+  const { habits } = state;
   const week = weekOf(today, offset);
   return `<section class="panel" aria-labelledby="week-title">
     <div class="panel-head">
@@ -245,7 +306,7 @@ export function weekView({ habits }, today, offset) {
       <div class="week-controls">
         <button class="button icon-only" data-action="prev-week" aria-label="Previous week">${icon("left")}</button>
         <span class="week-range">${formatRange(week)}</span>
-        <button class="button icon-only" data-action="next-week" aria-label="Next week" ${offset === 0 ? "disabled" : ""}>${icon("right")}</button>
+        <button class="button icon-only" data-action="next-week" aria-label="Next week">${icon("right")}</button>
       </div>
     </div>
     ${habits.length ? `<div class="table-scroll" tabindex="0" role="region" aria-label="Weekly habits table">
@@ -259,10 +320,20 @@ export function weekView({ habits }, today, offset) {
             ? checkButton(habit, key, today) : '<span class="week-blank" aria-label="Unscheduled">–</span>'}</td>`).join("")}
         </tr>`).join("")}</tbody>
       </table></div>` : '<p class="empty">Add your first habit to start tracking your week.</p>'}
-  </section>`;
+  </section><section class="panel week-agenda"><div class="panel-head"><h2>Weekly agenda</h2></div>
+    <div class="agenda-days">${week.map((key,i) => `<div><button data-action="plan-day" data-key="${key}" aria-label="Plan ${formatDay(key)}">${WEEKDAYS[i][1]} ${Number(key.slice(-2))} +</button>
+      ${sortedTasks(dayEntry(state,key)).map(t => `<div class="agenda-task"><button data-action="task-toggle" data-id="${t.id}" data-key="${key}" aria-pressed="${t.done}" ${key > today ? "disabled" : ""}>${escape(t.text)}</button>
+        <button data-action="task-remove" data-id="${t.id}" data-key="${key}" aria-label="Remove ${escape(t.text)}">${icon("close")}</button></div>`).join("")}</div>`).join("")}</div>
+    </section><section class="panel reflection"><div class="panel-head"><h2>Weekly reflection</h2><div><button class="button ghost" data-action="replay" data-key="${week[0]}" ${week[0] > today ? "disabled" : ""}>Replay week</button> <button class="text-button" data-action="reflection" data-key="${week[0]}">Write ↗</button></div></div>
+    <p>${escape(dayEntry(state,week[0]).reflection || "What would you do differently next week?")}</p></section>`;
 }
 
-export const goalsView = (state) => goalSection(state, true);
+export function goalsView(state, today) {
+  const year = today.slice(0,4), key = year + "-01-01";
+  return goalSection(state, true) + bookshelf(state) + `<section class="panel reflection"><div class="panel-head"><h2>Letter to December ${year}</h2>
+    <button class="text-button" data-action="letter" data-key="${key}">Write ↗</button></div>
+    <p>${escape(dayEntry(state,key).letter || "What would you like your future self to remember?")}</p></section>`;
+}
 
 export function settingsView(demo, { account, service, registration, googleAvailable, emailAvailable, browserSession, syncText }) {
   const googleSignIn = googleAvailable ? '<button class="google-button" type="button" data-action="google-sign-in"><img src="./assets/google-sign-in.png" width="180" height="40" alt="Sign in with Google"></button>' : "";

@@ -1,9 +1,10 @@
 import {
   canLog, dateKey, emptyState, EVERY_DAY, KINDS, readBackup,
-  dayEntry, metrics, sampleState, scheduleAt, shift, WEEKDAYS,
+  dayEntry, dayProgress, formatDay, metrics, sampleState, scheduleAt, shift, WEEKDAYS,
 } from "./model.mjs";
 import { openStore, transact } from "./storage.mjs";
 import { applyCommand } from "./commands.mjs";
+import { categories, parseSentence, quantity, workoutSets } from "./capture.mjs";
 import { acceptSync, accountTransaction, activeAccount, api, cachedAccount, nextBatch, projectAccount, rememberAccount } from "./sync.mjs";
 import { escape, goalsView, header, icon, navigation, quickView, settingsView, sidebar, todayView, views, weekView } from "./view.mjs";
 
@@ -14,10 +15,12 @@ const content = document.querySelector("#view");
 const editor = document.querySelector("#editor");
 const status = document.querySelector("#status");
 const footer = document.querySelector("#sidebar-footer");
+const portable = Boolean(document.querySelector('meta[name="daymark-portable"]'));
 const depthPreference = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
 
 let today = dateKey();
 let selectedDay = null;
+let trainingSide = "front";
 let taskDraft = "";
 let state;
 let database;
@@ -62,10 +65,10 @@ function render(keepFocus = false) {
   footer.innerHTML = sidebar(state.demo, account);
   pageHeader.innerHTML = header(view, today, state.demo, selectedDay ?? today);
   const pages = {
-    today: () => todayView(state, today, selectedDay ?? today),
+    today: () => todayView(state, today, selectedDay ?? today, trainingSide),
     quick: () => quickView(state, today),
     week: () => weekView(state, today, offset),
-    goals: () => goalsView(state),
+    goals: () => goalsView(state,today),
     settings: () => settingsView(state.demo, { account, service, registration, googleAvailable, emailAvailable, browserSession, syncText }),
   };
   content.innerHTML = pages[view]();
@@ -182,20 +185,21 @@ function uuid() {
   return Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16).padStart(8, "0")).join("-");
 }
 
-function editGoal(id) {
+function editGoal(id, asBook = false) {
   const goal = state.goals.find((item) => item.id === id);
-  showDialog(goal ? "Edit goal" : "Add a goal", `
-    <label class="field">Goal name<input name="name" maxlength="80" required autofocus value="${escape(goal?.name ?? "")}" placeholder="e.g. Read 12 books"></label>
+  showDialog(asBook ? "Add a book" : goal ? "Edit goal" : "Add a goal", `
+    <label class="field">${asBook ? "Book title" : "Goal name"}<input name="name" maxlength="80" required autofocus value="${escape(goal?.name ?? "")}"></label>
     <div class="field-pair">
-      <label class="field">Current<input type="number" name="current" min="0" max="1000000" step="any" required value="${goal?.current ?? 0}"></label>
-      <label class="field">Target<input type="number" name="target" min="0.01" max="1000000" step="any" required value="${goal?.target ?? ""}"></label>
+      <label class="field">${asBook ? "Current page" : "Current"}<input type="number" name="current" min="0" max="1000000" step="${asBook ? 1 : "any"}" required value="${goal?.current ?? 0}"></label>
+      <label class="field">${asBook ? "Total pages" : "Target"}<input type="number" name="target" min="${asBook ? 1 : 0.01}" max="1000000" step="${asBook ? 1 : "any"}" required value="${goal?.target ?? ""}"></label>
     </div>
-    <label class="field">Unit (optional)<input name="unit" maxlength="24" value="${escape(goal?.unit ?? "")}" placeholder="e.g. books"></label>
-    ${dialogButtons(goal ? "Save goal" : "Add goal", goal ?
+    ${asBook ? '<input type="hidden" name="unit" value="pages">' : `<label class="field">Unit (optional)<input name="unit" maxlength="24" value="${escape(goal?.unit ?? "")}" placeholder="e.g. books"></label>`}
+    ${dialogButtons(asBook ? "Add book" : goal ? "Save goal" : "Add goal", goal ?
       `<button class="button danger" type="button" data-action="delete-goal" data-id="${id}">Delete goal</button>` : "")}`, (data) => {
     const name = data.get("name").trim();
     if (!name) { showError("Enter a goal name."); return false; }
     const values = { name, current: Number(data.get("current")), target: Number(data.get("target")), unit: data.get("unit").trim() };
+    if (asBook && values.current > values.target) { showError("Current page exceeds the book length."); return false; }
     return update({ type: "goal-save", id: id ?? uuid(), create: !goal, ...values }, goal ? "Goal updated." : "Goal added.");
   });
 }
@@ -258,6 +262,7 @@ async function adjustMetric(id, direction) {
 
 async function toggleHabit(id, day) {
   let completed = false;
+  const previous = content.querySelector(".pin")?.getBoundingClientRect();
   const saved = await update((current) => {
     const habit = current.habits.find((item) => item.id === id);
     if (habit && canLog(habit, day, dateKey())) {
@@ -270,7 +275,13 @@ async function toggleHabit(id, day) {
       (item) => item.dataset.id === id && item.dataset.key === day,
     );
     button?.classList.add("just-checked");
-    if ((selectedDay ?? today) === day) content.querySelector(".progress-disc")?.classList.add("progress-updated");
+    if ((selectedDay ?? today) === day) content.querySelector(".pin")?.classList.add("progress-updated");
+  }
+  const pin = content.querySelector(".pin");
+  if (saved && previous && pin && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const next = pin.getBoundingClientRect();
+    pin.animate([{transform:`translate(${previous.x-next.x}px,${previous.y-next.y}px)`},{transform:"translate(0,0)"}],
+      {duration:500,easing:"cubic-bezier(.2,.8,.2,1)"});
   }
 }
 
@@ -279,6 +290,90 @@ function editMetric(id) {
   const key = selectedDay ?? today;
   showDialog(`Log ${label.toLowerCase()}`, `<label class="field">${unit}<input name="amount" type="number" min="0" max="${limit}" step="${step}" required autofocus value="${dayEntry(state, key)[id]}"></label>${dialogButtons("Save")}`,
     (data) => update({ type: "metric-edit", id, day: key, amount: Number(data.get("amount")) }));
+}
+
+function captureDay(day, planning = false) {
+  showDialog(planning ? "Plan your day" : "Plan or log a sentence", `
+    <label class="field">${formatDay(day)}<textarea name="sentence" rows="3" maxlength="800" required autofocus
+      placeholder="${planning ? "Walk at 8am, write at 10am, lunch at noon" : "Drank 2 glasses of water, squats 3×8 at 40 kg, call Sam at 4pm"}"></textarea></label>
+    ${dialogButtons("Review entries")}`, (data) => {
+      const items = parseSentence(data.get("sentence"));
+      if (!items.length || items.length > 16 || items.some((item) => item.text.length > 80)) {
+        showError("Use up to 16 short entries, each under 81 characters."); return false;
+      }
+      showDialog("Review entries", items.map((item, index) => `<div class="capture-row">
+        <label class="field">Entry ${index + 1}<input name="text${index}" maxlength="80" required value="${escape(item.text)}"></label>
+        <label class="field">Save to<select name="kind${index}">${Object.entries(planning ? {task: categories.task} : categories)
+          .map(([kind,label]) => `<option value="${kind}" ${kind === item.kind ? "selected" : ""}>${label}</option>`).join("")}</select></label></div>`).join("") + dialogButtons("Save entries"), (form) => {
+        const entries = items.map((_, i) => {
+          const kind = form.get("kind" + i), text = form.get("text" + i).trim();
+          return {id: uuid(), kind, text, ...(Object.hasOwn(metrics, kind) ? {amount: quantity(kind, text)} : {}),
+            ...(kind === "workout" ? workoutSets(text) : {})};
+        });
+        for (const entry of entries) {
+          if (!entry.text) { showError("Give each entry a description."); return false; }
+          if (Object.hasOwn(metrics, entry.kind)) {
+            const {limit, step, unit} = metrics[entry.kind];
+            if (!entry.amount || entry.amount > limit || !Number.isInteger(entry.amount / step)) {
+              showError(`Include the amount in ${unit}, for example “2 ${unit}”.`); return false;
+            }
+          }
+        }
+        return update({type: "day-capture", day, id: uuid(), items: entries}, "Entries saved.");
+      });
+      return false;
+    });
+}
+
+function writeNote(id, day) {
+  const title = id === "letter" ? "Letter to my future self" : id === "reflection" ? "Weekly reflection" : "Day’s focus";
+  showDialog(title, `<label class="field">${id === "letter" ? "What do you want to remember this December?" : id === "reflection" ? "What would you change next week?" : "What matters most today?"}
+    <textarea name="note" autofocus maxlength="320" rows="3">${escape(dayEntry(state,day)[id] ?? "")}</textarea></label>${dialogButtons("Save")}`,
+    (data) => update({type:"journal-note", day, id, text:data.get("note").trim()}, "Saved."));
+}
+
+function replayWeek(day) {
+  const progress = dayProgress(state.habits,day);
+  const entry = dayEntry(state,day);
+  showDialog(formatDay(day), `<div class="replay-print"><strong>${progress.percent}%</strong><span>${progress.done} of ${progress.total} habits</span></div>
+    <p>${entry.tasks.filter((t) => t.done).length} of ${entry.tasks.length} tasks complete · ${entry.reading} pages read · ${entry.water} glasses of water</p>
+    ${entry.intention ? `<p>${escape(entry.intention)}</p>` : ""}
+    <ul class="replay-list">${(entry.records ?? []).map((r) => `<li>${categories[r.kind]} · ${escape(r.text)}</li>`).join("")}</ul>
+    ${dialogButtons(day >= today || new Date(day + "T12:00:00").getDay() === 0 ? "Finish" : "Next day →")}`, () => {
+      if (day >= today || new Date(day + "T12:00:00").getDay() === 0) return true;
+      replayWeek(shift(day,1));
+      return false;
+    });
+}
+
+function addStep(id) {
+  showDialog("Add a milestone", `<label class="field">Next step<input name="step" maxlength="80" required autofocus></label>
+    ${dialogButtons("Save milestone")}`, (data) => {
+      const text = data.get("step").trim();
+      if (!text) { showError("Enter a milestone."); return false; }
+      return update({type:"goal-step", id, stepId:uuid(), text, done:false});
+    });
+}
+
+function logPages(id) {
+  const book = state.goals.find((g) => g.id === id);
+  if (!book) return;
+  const day = route() === "today" ? selectedDay ?? today : today;
+  showDialog("Log pages", `<p>${escape(book.name)} · ${formatDay(day)}</p>
+    <label class="field">Pages read<input type="number" name="amount" min="1" max="${Math.min(10000, Math.ceil(book.target-book.current))}" step="1" required autofocus></label>${dialogButtons("Save pages")}`,
+    (data) => update({type:"book-progress", id, day, amount:Number(data.get("amount"))}, "Reading progress saved."));
+}
+
+function editSet(id, index) {
+  const day = selectedDay ?? today;
+  const workout = dayEntry(state,day).records?.find((r) => r.id === id);
+  const set = workout?.sets?.[index];
+  if (!set) return;
+  showDialog(`Training · set ${index + 1}`, `<p>${escape(workout.text)}</p><div class="field-pair">
+    <label class="field">Reps<input type="number" name="reps" min="1" max="999" required autofocus value="${set.reps}"></label>
+    <label class="field">Weight (${workout.unit})<input type="number" name="load" min="0" max="2000" step="any" required value="${set.load}"></label></div>
+    <label><input type="checkbox" name="done" ${set.done ? "checked" : ""}> Set complete</label>${dialogButtons("Save set")}`,
+    (data) => update({type:"workout-set", day, id, index, set:{reps:Number(data.get("reps")), load:Number(data.get("load")), done:data.has("done")}}));
 }
 
 document.addEventListener("input", (event) => {
@@ -327,6 +422,17 @@ document.addEventListener("click", (event) => {
   if (!button || button.disabled) return;
   const { action, id, key } = button.dataset;
   const actions = {
+    capture: () => captureDay(selectedDay ?? today),
+    "plan-day": () => captureDay(key, true),
+    letter: () => writeNote("letter", key),
+    replay: () => replayWeek(key),
+    reflection: () => writeNote("reflection", key),
+    intention: () => writeNote("intention", selectedDay ?? today),
+    "add-book": () => editGoal(undefined, true),
+    "book-pages": () => logPages(id),
+    "edit-set": () => editSet(id, Number(key)),
+    "body-side": () => { trainingSide = key; render(true); },
+    "record-remove": () => update({type:"record-remove", id, day:selectedDay ?? today}),
     "select-day": () => changeDay(key),
     "inspect-day": () => {
       changeDay(key);
@@ -346,11 +452,11 @@ document.addEventListener("click", (event) => {
     "metric-edit": () => editMetric(id),
     "quick-water": () => update({ type: "metric-edit", id: "water", day: today, amount: 1, relative: true }),
     "task-toggle": () => update((current) => {
-      const day = selectedDay ?? today;
+      const day = key ?? selectedDay ?? today;
       const task = dayEntry(current, day).tasks.find((item) => item.id === id);
       return task && { type: "task-done", id, day, done: !task.done };
     }),
-    "task-remove": () => update({ type: "task-remove", id, day: selectedDay ?? today }),
+    "task-remove": () => update({ type: "task-remove", id, day: key ?? selectedDay ?? today }),
     "sign-up": () => emailDialog(true),
     "sign-in": signInDialog,
     "sign-out": signOut,
@@ -366,6 +472,11 @@ document.addEventListener("click", (event) => {
     }),
     "edit-habit": () => editHabit(id),
     "edit-goal": () => editGoal(id),
+    "add-step": () => addStep(id),
+    "toggle-step": () => update((workspace) => {
+      const step = workspace.goals.find((g) => g.id === id)?.steps?.find((s) => s.id === key);
+      return step && {type:"goal-step", id, stepId:key, text:step.text, done:!step.done};
+    }),
     "delete-habit": () => deleteItem("habit", id),
     "delete-goal": () => deleteItem("goal", id),
     "prev-week": () => { offset--; render(true); },
@@ -676,8 +787,8 @@ async function watchCode() {
 }
 
 try {
-  database = await openStore();
-  account = cachedAccount();
+  database = await openStore(portable ? "portable:" + location.pathname : undefined);
+  account = portable ? null : cachedAccount();
   state = account ? projectAccount(await accountTransaction(database, account.id)) : await transact(database);
   if ("BroadcastChannel" in window) {
     channel = new BroadcastChannel(database.name);
@@ -702,13 +813,18 @@ window.setInterval(() => {
 window.setInterval(() => {
   if (account && !document.hidden && navigator.onLine) void syncAccount();
 }, 8000);
-window.addEventListener("online", discoverSync);
-window.addEventListener("storage", (event) => {
-  if (event.key === activeAccount) void useAccount(cachedAccount()).then(discoverSync);
-});
-void handleAccountResult().finally(discoverSync);
+if (portable) {
+  service = "static";
+  render();
+} else {
+  window.addEventListener("online", discoverSync);
+  window.addEventListener("storage", (event) => {
+    if (event.key === activeAccount) void useAccount(cachedAccount()).then(discoverSync);
+  });
+  void handleAccountResult().finally(discoverSync);
+}
 
-if ("serviceWorker" in navigator && isSecureContext) {
+if (!portable && "serviceWorker" in navigator && isSecureContext) {
   navigator.serviceWorker.register("./sw.js").catch((error) => {
     console.warn("Daymark’s offline cache could not be initialized.", error);
   });

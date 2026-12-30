@@ -1,9 +1,9 @@
 const prefix = `daymark:${self.registration.scope}:`;
-const cacheName = `${prefix}v9`;
+const cacheName = `${prefix}v12`;
 const shell = new URL("./index.html", self.registration.scope).href;
 const paths = ["./index.html", "./manifest.webmanifest", "./assets/styles.css", "./assets/app.mjs",
   "./assets/model.mjs", "./assets/storage.mjs", "./assets/view.mjs", "./assets/mark.svg",
-  "./assets/icon-192.png", "./assets/icon-512.png", "./assets/dusk.png", "./assets/dashboard.css",
+  "./assets/icon-192.png", "./assets/icon-512.png", "./assets/alpine.webp", "./assets/dashboard.css", "./assets/journal.css", "./assets/capture.mjs",
   "./assets/commands.mjs", "./assets/sync.mjs", "./assets/google-sign-in.png",
   "./privacy.html", "./delete-account.html"];
 const assets = new Set(paths.map((path) => new URL(path, self.registration.scope).href));
