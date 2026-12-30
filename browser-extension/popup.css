@@ -14,5 +14,9 @@ ul {padding:0;list-style:none}
 li {padding:5px 0;border-top:1px solid #c9cfbf;overflow-wrap:anywhere}
 li button {flex:none;font-size:12px}
 footer {padding-top:8px;border-top:1px solid #c9cfbf;font-size:12px}
+details {margin:10px 0;padding:8px;border:1px solid #c9cfbf;border-radius:4px}
+summary {cursor:pointer;font-weight:650}
+#pair input {width:100%;box-sizing:border-box;margin-bottom:6px}
+#pair p {font-size:12px}
 #export {background:#254f3d;color:white}
 #status {min-height:18px;margin-bottom:0}

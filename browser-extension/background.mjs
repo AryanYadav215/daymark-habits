@@ -1,4 +1,5 @@
 import {collect, exportedRows, hostFor, hostPermissions, observedSite} from "./tracker.mjs";
+import {pairAccount, serverOrigin, serverPermission, syncAccount} from "./account-sync.mjs";
 
 const alarmName = "daymark-sample";
 const idleSeconds = 300;
@@ -18,7 +19,7 @@ async function focusedSite(state) {
   return tab && !tab.incognito ? observedSite(tab.url,state.sites) : "";
 }
 
-async function tick(change) {
+async function tick(change, transmit = false) {
   const [{tracker}, {session:previousSession}] = await Promise.all([
     chrome.storage.local.get("tracker"),
     chrome.storage.session.get("session"),
@@ -32,6 +33,10 @@ async function tick(change) {
     state.cursor.site = await focusedSite(state);
   }
   await chrome.storage.local.set({tracker:state});
+  if (transmit) {
+    await syncAccount(state, transmit === "now");
+    await chrome.storage.local.set({tracker:state});
+  }
   return state;
 }
 
@@ -39,14 +44,14 @@ function start() {
   chrome.idle.setDetectionInterval(idleSeconds);
   void queue(async () => {
     if (!await chrome.alarms.get(alarmName)) await chrome.alarms.create(alarmName,{periodInMinutes:0.5});
-    await tick();
+    await tick(undefined,true);
   });
 }
 
 const sample = () => { void queue(() => tick()); };
 chrome.runtime.onInstalled.addListener(start);
 chrome.runtime.onStartup.addListener(start);
-chrome.alarms.onAlarm.addListener(({name}) => { if (name === alarmName) sample(); });
+chrome.alarms.onAlarm.addListener(({name}) => { if (name === alarmName) void queue(() => tick(undefined,true)); });
 chrome.windows.onFocusChanged.addListener(sample);
 chrome.idle.onStateChanged.addListener(sample);
 chrome.tabs.onActivated.addListener(sample);
@@ -73,15 +78,22 @@ async function respond(message) {
     };
   } else if (message.action === "pause") {
     change = (state) => { state.paused = message.paused === true; };
-  } else if (!["status","export"].includes(message.action)) {
+  } else if (message.action === "pair-sync") {
+    const origin = serverOrigin(message.origin);
+    if (!origin || !await chrome.permissions.contains({origins:[serverPermission(origin)]})) throw new Error("Allow access to your Daymark server.");
+    change = (state) => pairAccount(state,origin,message.code);
+  } else if (message.action === "disconnect-sync") {
+    change = (state) => { delete state.sync; };
+  } else if (!["status","export","sync-now"].includes(message.action)) {
     throw new Error("Unknown extension action.");
   }
-  const state = await tick(change);
+  const state = await tick(change, ["pair-sync","sync-now"].includes(message.action) ? "now" : false);
   if (message.action === "export") return {format:"daymark-site-usage-v1", rows:exportedRows(state)};
   const sites = await Promise.all(state.sites.map(async (name) => ({
     name, allowed:await chrome.permissions.contains({origins:hostPermissions(name)}),
   })));
-  return {sites, paused:state.paused, recorded:exportedRows(state).length};
+  return {sites, paused:state.paused, recorded:exportedRows(state).length, paired:Boolean(state.sync?.token),
+    origin:state.sync?.origin ?? state.owner?.origin ?? "", syncStatus:state.sync?.status ?? "Pair your Daymark account to sync totals."};
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {

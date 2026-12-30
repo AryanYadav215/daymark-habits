@@ -16,6 +16,19 @@
     <div><input id="host" placeholder="khanacademy.org" required maxlength="253"><button>Add site</button></div>
   </form>
   <ul id="sites" aria-label="Connected sites"></ul>
+  <details id="account-panel">
+    <summary>Account sync</summary>
+    <p id="sync-status" role="status"></p>
+    <form id="pair">
+      <label for="origin">Daymark server</label>
+      <input id="origin" type="url" placeholder="https://your-daymark.example" required>
+      <label for="code">Pairing code</label>
+      <input id="code" autocomplete="off" maxlength="11" required>
+      <p>In Daymark, choose Progress → Manage trackers → Pair browser. Pairing shares your saved totals with this account.</p>
+      <button>Pair account</button>
+    </form>
+    <div id="paired" hidden><button id="sync-now">Sync now</button> <button id="disconnect-sync">Stop account sync</button></div>
+  </details>
   <footer><button id="export" disabled>Export for Daymark</button><p>In Daymark, open Progress → Import browser activity.</p></footer>
   <p id="status" role="status"></p>
 </body>

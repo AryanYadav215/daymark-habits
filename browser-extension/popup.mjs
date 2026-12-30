@@ -1,4 +1,5 @@
 import {hostFor, hostPermissions} from "./tracker.mjs";
+import {serverOrigin, serverPermission} from "./account-sync.mjs";
 
 const pause = document.querySelector("#pause");
 const status = document.querySelector("#status");
@@ -6,6 +7,9 @@ const list = document.querySelector("#sites");
 const host = document.querySelector("#host");
 const exportButton = document.querySelector("#export");
 const presets = [...document.querySelectorAll("#presets button")];
+const originField = document.querySelector("#origin");
+const code = document.querySelector("#code");
+const pairForm = document.querySelector("#pair");
 
 async function call(message) {
   const result = await chrome.runtime.sendMessage(message);
@@ -18,6 +22,10 @@ async function refresh() {
   pause.disabled = false;
   pause.checked = result.paused;
   exportButton.disabled = result.recorded === 0;
+  pairForm.hidden = result.paired;
+  document.querySelector("#paired").hidden = !result.paired;
+  document.querySelector("#sync-status").textContent = result.syncStatus;
+  if (!originField.value) originField.value = result.origin;
   for (const button of presets) {
     button.disabled = result.sites.some(({name,allowed}) => name === button.value && allowed);
   }
@@ -84,4 +92,19 @@ exportButton.addEventListener("click", () => run(async () => {
   setTimeout(() => URL.revokeObjectURL(url),10000);
   status.textContent = "Export ready to import into Daymark.";
 }));
+pairForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const origin = serverOrigin(originField.value.trim());
+  if (!origin) { status.textContent = "Enter the HTTPS address of your Daymark server."; return; }
+  void run(async () => {
+    if (!await chrome.permissions.request({origins:[serverPermission(origin)]})) {
+      status.textContent = "Server access was declined.";
+      return;
+    }
+    await call({action:"pair-sync",origin,code:code.value});
+    code.value = "";
+  });
+});
+document.querySelector("#sync-now").addEventListener("click", () => run(() => call({action:"sync-now"})));
+document.querySelector("#disconnect-sync").addEventListener("click", () => run(() => call({action:"disconnect-sync"})));
 void run(async () => {});
