@@ -1,3 +1,5 @@
+import { validWorkout } from "./capture.mjs";
+
 export const WEEKDAYS = [
   [1, "Mon", "Monday"], [2, "Tue", "Tuesday"], [3, "Wed", "Wednesday"],
   [4, "Thu", "Thursday"], [5, "Fri", "Friday"], [6, "Sat", "Saturday"],
@@ -105,6 +107,7 @@ export function sampleState(today) {
   const goals = [
     { id: "sample-goal-books", name: "Read 12 books", current: 4, target: 12, unit: "books" },
     { id: "sample-goal-workouts", name: "Move 50 times", current: 18, target: 50, unit: "sessions" },
+    { id: "sample-fieldbook", name: "A Walk in the Woods", current: 86, target: 276, unit: "pages" },
   ];
   const items = [
     ["sample-move", "Morning movement", "movement", EVERY_DAY, goals[1].id],
@@ -127,7 +130,10 @@ export function sampleState(today) {
     { id: "sample-walk", text: "Take a walk before lunch", done: false },
     { id: "sample-chapter", text: "Finish a chapter", done: false },
   ];
-  return { schema: 1, demo: true, habits, goals, journal: { [today]: { water: 3, sleep: 7.5, reading: 12, tasks } } };
+  return { schema: 1, demo: true, habits, goals, journal: { [today]: { water: 3, sleep: 7.5, reading: 12, tasks,
+    records: [{id:"sample-training",text:"Squats 3×8 at 20 kg",kind:"workout",unit:"kg",
+      sets:[true,true,false].map((done) => ({reps:8,load:20,done}))}],
+  } } };
 }
 
 const isObject = (value) => Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -144,7 +150,13 @@ function readGoal(goal) {
   if (!isId(id) || !isName(name) || !isNumber(target) || target === 0 || !isNumber(current) || !isText(unit, 24)) {
     return null;
   }
-  return { id, name, target, current, unit };
+  const result = { id, name, target, current, unit };
+  if ("steps" in goal) {
+    if (!Array.isArray(goal.steps) || !goal.steps.every((s) => isObject(s) && isId(s.id) && isName(s.text) &&
+        typeof s.done === "boolean") || !isUnique(goal.steps.map((s) => s.id))) return null;
+    result.steps = goal.steps.map(({id,text,done}) => ({id,text,done}));
+  }
+  return result;
 }
 
 function readHabit(habit, goalIds) {
@@ -191,6 +203,18 @@ export function readBackup(value) {
         day.tasks.push({ id: task.id, text: task.text, done: task.done });
       }
       if (!isUnique(day.tasks.map((task) => task.id))) return null;
+      for (const key of ["reflection", "intention", "letter"]) {
+        if (key in entry) {
+          if (!isText(entry[key], 320)) return null;
+          day[key] = entry[key];
+        }
+      }
+      if ("records" in entry) {
+        if (!Array.isArray(entry.records) || !entry.records.every((item) => isObject(item) &&
+            isId(item.id) && isName(item.text) && validWorkout(item) && ["workout", "meal", "supplement", "focus"].includes(item.kind)) ||
+            !isUnique(entry.records.map((item) => item.id))) return null;
+        day.records = entry.records.map(({id, text, kind, unit, sets}) => ({id, text, kind, ...(sets ? {unit,sets} : {})}));
+      }
       journal[key] = day;
     }
   }

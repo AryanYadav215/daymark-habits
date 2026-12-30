@@ -1,4 +1,5 @@
 import { changeSchedule, dayEntry, metrics, readBackup, WEEKDAYS } from "./model.mjs";
+import { validWorkout, validSet } from "./capture.mjs";
 
 const id = (value) => typeof value === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(value);
 const day = (value) => typeof value === "string" && /^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)
@@ -12,6 +13,50 @@ export function applyCommand(state, command) {
 }
 
 const commands = {
+  "day-capture"(state, {day: keyDay, items}) {
+    if (!Array.isArray(items) || !items.length || items.length > 16) throw new Error("Invalid entry");
+    return journalEdit(state, keyDay, (entry) => {
+      for (const item of items) {
+        if (!id(item.id) || !label(item.text)) throw new Error("Invalid entry");
+        if (item.kind === "task") {
+          if (!find(entry.tasks, item.id)) entry.tasks.push({id: item.id, text: item.text, done: false});
+        } else if (Object.hasOwn(metrics, item.kind)) {
+          const {limit, step} = metrics[item.kind];
+          if (!Number.isInteger(item.amount / step) || item.amount <= 0 || item.amount > limit) throw new Error("Invalid amount");
+          entry[item.kind] = Math.min(limit, entry[item.kind] + item.amount);
+        } else if (["workout", "meal", "supplement", "focus"].includes(item.kind)) {
+          entry.records ??= [];
+          if (!validWorkout(item)) throw new Error("Invalid workout");
+          if (!find(entry.records, item.id)) entry.records.push({id: item.id, text: item.text, kind: item.kind,
+            ...(item.sets ? {unit:item.unit, sets:structuredClone(item.sets)} : {})});
+        } else throw new Error("Unknown category");
+      }
+    });
+  },
+  "workout-set"(state, {id, day, index, set}) {
+    if (!validSet(set) || !Number.isInteger(index) || index < 0 || index >= 30) throw new Error("Invalid set");
+    return journalEdit(state, day, (entry) => {
+      const workout = find(entry.records ?? [], id);
+      if (workout?.sets?.[index]) workout.sets[index] = {...set};
+    });
+  },
+  "record-remove"(state, {id, day}) {
+    return journalEdit(state, day, (entry) => { entry.records = (entry.records ?? []).filter((row) => row.id !== id); });
+  },
+  "journal-note"(state, {day, id, text}) {
+    if (!["reflection", "intention", "letter"].includes(id) || typeof text !== "string" || text !== text.trim() || text.length > 320) throw new Error("Invalid note");
+    return journalEdit(state, day, (entry) => { entry[id] = text; });
+  },
+  "book-progress"(state, {id, day, amount}) {
+    if (!Number.isInteger(amount) || amount <= 0 || amount > 10000) throw new Error("Invalid page count");
+    const book = find(state.goals, id);
+    if (!book || book.unit !== "pages") return state;
+    return journalEdit(state, day, (entry) => {
+      const pages = Math.max(0, Math.min(amount, Math.floor(book.target - book.current)));
+      book.current += pages;
+      entry.reading = Math.min(metrics.reading.limit, entry.reading + pages);
+    });
+  },
   "habit-save"(state, { id: key, day: keyDay, name, kind, goalId, days, create }) {
     if (!id(key) || !day(keyDay) || !Array.isArray(days) || !days.length ||
         days.some((number) => !WEEKDAYS.some(([valid]) => valid === number))) throw new Error("Invalid habit");
@@ -36,6 +81,17 @@ const commands = {
   "goal-remove"(state, { id: key }) {
     state.goals = state.goals.filter((goal) => goal.id !== key);
     for (const habit of state.habits) if (habit.goalId === key) habit.goalId = "";
+    return state;
+  },
+  "goal-step"(state, {id:key, stepId, text, done}) {
+    if (!id(stepId) || !label(text) || typeof done !== "boolean") throw new Error("Invalid milestone");
+    const goal = find(state.goals,key);
+    if (goal) {
+      goal.steps ??= [];
+      const step = find(goal.steps,stepId);
+      if (step) step.done = done;
+      else goal.steps.push({id:stepId,text,done});
+    }
     return state;
   },
   "habit-check"(state, { id: key, day: keyDay, done }) {
