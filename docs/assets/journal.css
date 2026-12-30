@@ -131,11 +131,6 @@ dialog {background:#f8f6eb;color:var(--ink)}
 .progress-totals div:last-child {border-inline-end:0}
 .progress-totals dt {font:600 10px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .progress-totals dd {font:clamp(22px,4vw,38px)/1.1 var(--serif);margin:5px 0 0}
-.usage-chart {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;list-style:none;margin:0;padding:0 18px 18px}
-.usage-chart li {display:grid;grid-template-rows:auto 100px auto;gap:5px;justify-items:center;font:12px var(--mono);text-align:center}
-.usage-chart li>div {display:flex;align-items:end;width:100%;background:#e4e9da;border-radius:3px;overflow:hidden}
-.usage-chart i {display:block;width:100%;height:var(--value);background:#527758}
-.usage-chart li[aria-current=date] i {background:#b54426}
 .progress-details {display:grid;grid-template-columns:1.35fr 1fr;gap:18px}
 .site-breakdown {list-style:none;margin:0;padding:0 18px 14px}
 .site-breakdown li {display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--stroke);padding:8px 0;overflow-wrap:anywhere}
@@ -162,8 +157,6 @@ dialog {background:#f8f6eb;color:var(--ink)}
   .progress-totals {grid-template-columns:repeat(2,1fr)}
   .progress-totals div:nth-child(2) {border-inline-end:0}
   .progress-totals div:nth-child(-n+2) {border-bottom:1px solid var(--stroke)}
-  .usage-chart {padding-inline:12px;gap:4px}
-  .usage-chart li {font-size:10px;grid-template-rows:auto 76px auto}
   .intention-line {margin:9px 0}.capture-row {grid-template-columns:1.6fr 1fr}
 }
 @media (prefers-reduced-motion:no-preference) {
@@ -199,33 +192,4 @@ dialog {background:#f8f6eb;color:var(--ink)}
     48% {transform:scale(.94) rotate(2deg)}
     100% {transform:none}
   }
-}
-.progress-report {
-  background:linear-gradient(135deg,#123c32,#244d3c 70%,#345341);
-  color:#fff6df;overflow:hidden;
-}
-.progress-report .panel-head h2,.progress-report .progress-totals dd {color:#fff6df}
-.progress-report .panel-head p,.progress-report .progress-totals dt {color:#c4d6bf}
-.progress-report .progress-totals,.progress-report .progress-totals div {border-color:#728671}
-.usage-chart li {display:block;min-width:0}
-.usage-chart button {
-  width:100%;padding:6px 2px;border:1px solid transparent;border-radius:5px;background:transparent;
-  color:inherit;font:inherit;display:grid;grid-template-rows:auto clamp(76px,10vw,130px) auto;gap:6px;
-}
-.usage-chart button[aria-pressed=true] {border-color:#ffd591;background:#ffffff10}
-.usage-chart button:disabled {opacity:.5}
-.usage-chart .usage-track {
-  width:70%;margin:auto;height:100%;display:flex;align-items:end;border-radius:3px;overflow:hidden;
-  background:repeating-linear-gradient(0deg,#ffffff0a 0 1px,transparent 1px 25%),#ffffff10;
-}
-.usage-chart .usage-track i {background:linear-gradient(#d3dea5,#7ea57d)}
-.usage-chart button[aria-pressed=true] i {background:linear-gradient(#ffd796,#df885a)}
-.activity-detail {padding:14px 18px;background:#102e26;color:#fff6df}
-.activity-detail h3 {font:normal 22px var(--serif);margin:0}
-.activity-detail p,.activity-detail ul {margin:5px 0 0;font-size:13px;color:#d4e1cf}
-.activity-detail ul {list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
-.activity-detail li {overflow-wrap:anywhere}
-@media (hover:hover) and (prefers-reduced-motion:no-preference) {
-  .usage-chart button {transition:transform .15s,background .15s}
-  .usage-chart button:hover:not(:disabled) {transform:translateY(-3px);background:#ffffff16}
 }

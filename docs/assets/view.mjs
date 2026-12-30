@@ -349,17 +349,41 @@ export function goalsView(state, today) {
     <p>${escape(dayEntry(state,key).letter || "What would you like your future self to remember?")}</p></section>`;
 }
 
+export function progressDayDetail(state, day) {
+  const { due, done, total, percent } = dayProgress(state.habits, day);
+  const {totals: [seconds], sites} = summarizeUsage(state.siteUsage ?? [], [day]);
+  return `<h3>${formatDay(day)}</h3>
+    <div class="progress-day-columns">
+      <section aria-labelledby="day-habits-title">
+        <h4 id="day-habits-title">Habit check-ins <strong>${done} / ${total}</strong></h4>
+        <div class="day-meter" aria-hidden="true"><i style="--value:${percent}%"></i></div>
+        ${due.length ? `<ul class="day-habits">${due.map(habit => {
+          const checked = habit.logs.includes(day);
+          return `<li><span class="habit-flag" data-done="${checked}">${checked ? "Done" : "Due"}</span>${escape(habit.name)}</li>`;
+        }).join("")}</ul>` : "<p>No habits scheduled.</p>"}
+      </section>
+      <section aria-labelledby="day-time-title">
+        <h4 id="day-time-title">Site &amp; app time <strong>${escape(duration(seconds))}</strong></h4>
+        ${sites.length ? `<ul class="day-services">${sites.map(row => `<li><span>${escape(row.site)}</span>
+          <b>${escape(duration(row.seconds))}</b>
+          <div class="day-meter" aria-hidden="true"><i style="--value:${seconds ? row.seconds / seconds * 100 : 0}%"></i></div></li>`).join("")}</ul>`
+          : "<p>No site or app time recorded.</p>"}
+      </section>
+    </div>`;
+}
+
 export function progressView(state, today, offset, {activitySync, browserSession, activityDay} = {}) {
   const week = weekOf(today,offset);
   const {totals, lessons, sites} = summarizeUsage(state.siteUsage ?? [],week);
   const time = totals.reduce((sum,seconds) => sum + seconds,0);
   const days = week.filter((key) => key <= today);
-  const habitCount = days.reduce((sum,day) => sum + dayProgress(state.habits,day).done,0);
+  const habitsByDay = days.map(day => dayProgress(state.habits, day));
+  const habitCount = habitsByDay.reduce((sum,day) => sum + day.done,0);
   const pages = days.reduce((sum,day) => sum + dayEntry(state,day).reading,0);
   const max = Math.max(...totals,1);
   const selected = days.includes(activityDay) ? activityDay : days.at(-1);
-  const daily = summarizeUsage(state.siteUsage ?? [], [selected]);
   return `<section class="panel progress-report" aria-labelledby="progress-title">
+    <div class="progress-horizon" aria-hidden="true"><div class="sky-stars"></div><div class="valley-mist"></div></div>
     <div class="panel-head">
       <div><h2 id="progress-title">Weekly activity</h2><p>${formatRange(week)}</p></div>
       <div class="week-controls">
@@ -371,14 +395,20 @@ export function progressView(state, today, offset, {activitySync, browserSession
       <div><dt>Lessons logged</dt><dd>${lessons}</dd></div>
       <div><dt>Habit check-ins</dt><dd>${habitCount}</dd></div>
       <div><dt>Pages read</dt><dd>${pages}</dd></div></dl>
-    <ul class="usage-chart" aria-label="Activity time by day">${totals.map((seconds,i) => `<li ${week[i] === today ? 'aria-current="date"' : ""}>
-      <button data-action="activity-day" data-key="${week[i]}" aria-controls="activity-detail"
-        aria-label="${formatDay(week[i])}, ${escape(duration(seconds))}" aria-pressed="${week[i] === selected}" ${week[i] > today ? "disabled" : ""}>
-        <span>${escape(duration(seconds))}</span><span class="usage-track"><i style="--value:${seconds / max * 100}%"></i></span>
-        <strong>${WEEKDAYS[i][1]}</strong></button></li>`).join("")}</ul>
-    <div class="activity-detail" id="activity-detail"><h3>${formatDay(selected)}</h3>
-      ${daily.sites.length ? `<ul>${daily.sites.map(row => `<li><span>${escape(row.site)}</span> <b>${escape(duration(row.seconds))}</b></li>`).join("")}</ul>`
-        : "<p>No site or app activity recorded.</p>"}</div>
+    <div class="progress-legend" aria-hidden="true"><span>Site &amp; app time</span><span>Habit completion</span></div>
+    <ul class="usage-chart" aria-label="Site and app time relative to the busiest day, and share of habits done">${totals.map((seconds, i) => {
+      const day = week[i];
+      const habits = habitsByDay[i];
+      const stats = habits ? `${duration(seconds)} site and app time, ${habits.done} of ${habits.total} habits complete` : "upcoming";
+      return `<li><button data-action="activity-day" data-key="${day}" aria-controls="activity-detail"
+        aria-label="${formatDay(day)}, ${escape(stats)}" aria-pressed="${day === selected}"
+        ${day === today ? 'aria-current="date"' : ""} ${habits ? "" : "disabled"}>
+        <span class="usage-tracks" aria-hidden="true">
+          <span class="usage-track usage-time"><i style="--value:${habits ? seconds / max * 100 : 0}%"></i></span>
+          <span class="usage-track usage-habits"><i style="--value:${habits?.percent ?? 0}%"></i></span>
+        </span><strong>${WEEKDAYS[i][1]}</strong><small>${Number(day.slice(-2))}</small></button></li>`;
+    }).join("")}</ul>
+    <div class="activity-detail" id="activity-detail">${progressDayDetail(state, selected)}</div>
   </section>
   <div class="progress-details">
     <section class="panel"><div class="panel-head"><h2>Time by service</h2></div>

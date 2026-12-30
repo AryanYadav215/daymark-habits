@@ -6,7 +6,7 @@ import { openStore, transact } from "./storage.mjs";
 import { applyCommand } from "./commands.mjs";
 import { categories, parseSentence, quantity, workoutSets } from "./capture.mjs";
 import { acceptSync, accountTransaction, activeAccount, api, cachedAccount, nextBatch, projectAccount, rememberAccount } from "./sync.mjs";
-import { escape, goalsView, header, icon, navigation, progressView, quickView, settingsView, sidebar, todayView, views, weekView } from "./view.mjs";
+import { escape, goalsView, header, icon, navigation, progressDayDetail, progressView, quickView, settingsView, sidebar, todayView, views, weekView } from "./view.mjs";
 import { readUsage, siteHost } from "./site-usage.mjs";
 
 const nav = document.querySelector("#nav");
@@ -355,6 +355,25 @@ function changeDay(day) {
   render(true);
 }
 
+function selectActivityDay(button) {
+  activityDay = button.dataset.key;
+  const active = content.querySelector('.usage-chart [aria-pressed="true"]');
+  active?.setAttribute("aria-pressed", "false");
+  button.setAttribute("aria-pressed", "true");
+  const detail = content.querySelector("#activity-detail");
+  detail.innerHTML = progressDayDetail(state, activityDay);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  const motion = { duration: 430, easing: "cubic-bezier(.2,.75,.2,1)" };
+  for (const bar of button.querySelectorAll(".usage-track i")) {
+    bar.getAnimations().forEach(animation => animation.cancel());
+    bar.animate([{ transform: "scaleY(0)" }, { transform: "scaleY(1)" }], motion);
+  }
+  for (const bar of detail.querySelectorAll(".day-meter i")) {
+    bar.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], motion);
+  }
+}
+
 async function adjustMetric(id, direction) {
   const saved = await update({ type: "metric-edit", id, day: selectedDay ?? today, relative: true,
     amount: direction * metrics[id].step });
@@ -557,7 +576,7 @@ document.addEventListener("click", (event) => {
     "body-side": () => { trainingSide = key; render(true); },
     "record-remove": () => update({type:"record-remove", id, day:selectedDay ?? today}),
     "select-day": () => changeDay(key),
-    "activity-day": () => { activityDay = key; render(true); },
+    "activity-day": () => selectActivityDay(button),
     "inspect-day": () => {
       changeDay(key);
       content.querySelector('.day-chip[aria-pressed="true"]')?.focus({ preventScroll: true });

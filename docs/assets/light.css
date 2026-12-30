@@ -48,8 +48,6 @@ body {
 .panel,.almanac {box-shadow:0 3px 7px -5px #162c2c42,0 14px 35px -31px #15272085}
 [data-light=night] .day-strip,[data-light=night] #nav {background:#203444}
 [data-light=night] .intention-line {border-color:#617180}
-[data-light=night] .progress-report {background:linear-gradient(135deg,#192f42,#2f4556)}
-[data-light=dusk] .progress-report {background:linear-gradient(135deg,#332c3b,#50414b)}
 /* Grade the photographic plate independently of the check-in route. */
 .plate {background:none}
 .plate::before {content:"";position:absolute;inset:0;background:url("./alpine.webp") center/100% 100%;filter:var(--sky-grade)}
@@ -95,7 +93,7 @@ body {
   @keyframes starlight {from {opacity:.52} to {opacity:1}}
   @keyframes evening-drift {from {opacity:.44;transform:translateY(4px)} to {opacity:.95;transform:translateY(-7px)}}
 }
-[data-scenery-paused=true] .mountain-air>* {animation-play-state:paused}
+[data-scenery-paused=true] :is(.mountain-air,.progress-horizon)>* {animation-play-state:paused}
 [data-scenery-paused=true] .almanac {--pointer-x:0!important;--pointer-y:0!important}
 @media (prefers-reduced-motion:reduce) {.scenery-toggle {display:none}}
 @media (max-width:950px) {.sidebar-tools .local-note {display:none}}
@@ -104,9 +102,105 @@ body {
   .mountain-face {min-height:235px}
   .sidebar-tools {gap:8px}
 }
+@media (max-width:360px) {
+  .sidebar {gap:8px;padding-inline:12px}
+  .sidebar .brand {font-size:23px}
+  .sky-control {gap:5px;padding-inline:7px}
+}
 /* The moon follows the printed sun's position as the mountain plate tilts. */
 [data-light=night] .plate::after {
   content:"";position:absolute;left:84.6%;top:23.2%;width:3.9%;height:12%;
   border-radius:50%;box-shadow:inset .42em .1em #e9e8ca;
   filter:drop-shadow(0 0 5px #cfedff65);pointer-events:none;
+}
+
+/* The same sky palette lights the weekly chart and its selected-day detail. */
+.progress-report {
+  --chart-top:#234b3c; --chart-bottom:#143228; --chart-detail:#102c24;
+  --chart-ink:#fff6e3; --chart-note:#cbded2; --chart-rule:#b7d2b748;
+  --chart-time:#ffd59b; --chart-habits:#b1dcae;
+  position:relative;isolation:isolate;overflow:hidden;
+  background:linear-gradient(135deg,var(--chart-top),var(--chart-bottom));color:var(--chart-ink);
+}
+[data-light=dawn] .progress-report {
+  --chart-top:#624d4e; --chart-bottom:#3d343d; --chart-detail:#332b34;
+  --chart-note:#f8ddd0; --chart-time:#ffcca3; --chart-habits:#c6e3bb;
+}
+[data-light=dusk] .progress-report {
+  --chart-top:#56404d; --chart-bottom:#302937; --chart-detail:#292333;
+  --chart-note:#ead4e3; --chart-time:#ffc29a; --chart-habits:#d4c9f5;
+}
+[data-light=night] .progress-report {
+  --chart-top:#2a445a; --chart-bottom:#152839; --chart-detail:#122433;
+  --chart-note:#c4dcea; --chart-time:#ffe0a6; --chart-habits:#abd7ed;
+}
+.progress-horizon {position:absolute;inset:0;z-index:-1;pointer-events:none}
+.progress-horizon::before {
+  content:"";position:absolute;inset:0 0 auto;height:clamp(160px,30vw,300px);
+  background:url("./alpine.webp") center 42%/cover;filter:var(--sky-grade);opacity:.32;
+  mask-image:linear-gradient(#000,transparent);
+}
+.progress-horizon .sky-stars {inset:0 0 auto;height:130px}
+.progress-horizon .valley-mist {inset:0 -15% auto;height:145px;opacity:.4}
+.progress-report .panel-head h2,.progress-report .progress-totals dd {color:var(--chart-ink)}
+.progress-report .panel-head p,.progress-report .progress-totals dt,.progress-legend {color:var(--chart-note)}
+.progress-report .week-controls .button {color:var(--chart-ink)}
+.progress-report .progress-totals,.progress-report .progress-totals div {border-color:var(--chart-rule)}
+.progress-report :focus-visible {outline-color:var(--chart-time);outline-offset:-3px}
+.progress-legend {display:flex;flex-wrap:wrap;gap:5px 16px;margin:0 18px 9px;font:11px/1.4 var(--mono)}
+.progress-legend span {display:inline-flex;align-items:center;gap:6px}
+.progress-legend span::before {content:"";width:7px;height:7px;border-radius:2px;background:var(--chart-time)}
+.progress-legend span+span::before {background:var(--chart-habits)}
+.usage-chart {
+  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;
+  margin:0;padding:0 18px 14px;list-style:none;
+}
+.usage-chart button {
+  width:100%;display:grid;justify-items:center;gap:4px;padding:8px 2px 5px;
+  border:1px solid transparent;border-radius:5px;background:transparent;
+  color:var(--chart-ink);font:12px/1.1 var(--mono);
+}
+.usage-chart button[aria-pressed=true] {border-color:var(--chart-time);background:#ffffff12}
+.usage-chart button:not(:disabled):hover {background:#ffffff20}
+.usage-chart button:disabled {opacity:.48}
+.usage-chart small {color:var(--chart-note);font-size:10px}
+.usage-tracks {
+  width:100%;height:clamp(78px,11vw,136px);padding-inline:4px;
+  display:flex;justify-content:center;gap:4px;border-bottom:1px solid var(--chart-rule);
+  background:repeating-linear-gradient(to top,transparent 0 calc(25% - 1px),#ffffff18 calc(25% - 1px) 25%);
+}
+.usage-track {display:flex;align-items:end;width:min(31%,19px)}
+.usage-track i,.day-meter i {display:block; border-radius:3px;background:var(--bar-color)}
+.usage-track i {
+  width:100%;height:var(--value);opacity:.64;transform-origin:bottom;
+  box-shadow:inset 0 2px #ffffff48;
+}
+.usage-time,.day-services {--bar-color:var(--chart-time)}
+.usage-habits,.day-meter {--bar-color:var(--chart-habits)}
+.day-services .day-meter {--bar-color:var(--chart-time)}
+.usage-chart button[aria-pressed=true] i {opacity:1;filter:drop-shadow(0 0 6px var(--bar-color))}
+.activity-detail {padding:15px 18px 18px;background:var(--chart-detail);border-top:1px solid var(--chart-rule)}
+.activity-detail h3 {margin:0 0 12px;font:normal 25px/1.12 var(--serif)}
+.progress-day-columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.progress-day-columns section {min-width:0;border-top:1px solid var(--chart-rule);padding-top:8px}
+.progress-day-columns h4 {
+  display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;
+  margin:0 0 8px;color:var(--chart-note);font:600 12px/1.4 var(--mono);
+}
+.progress-day-columns h4 strong {color:var(--chart-ink);font:normal 19px/1 var(--serif)}
+.progress-day-columns p,.progress-day-columns ul {margin:6px 0 0;color:var(--chart-note);font-size:13px;line-height:1.4}
+.progress-day-columns ul {padding:0;list-style:none;overflow-wrap:anywhere}
+.day-habits li,.day-services li {display:flex;align-items:baseline;gap:5px 8px;padding:4px 0}
+.day-services li {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline}
+.day-meter {height:4px;background:#ffffff1a;border-radius:3px}
+.day-services .day-meter {grid-column:1/-1}
+.day-meter i {width:var(--value);height:100%;transform-origin:left}
+.habit-flag {flex:none;color:var(--chart-note);min-width:4ch;font:10px/1.2 var(--mono)}
+.habit-flag[data-done=true] {color:var(--chart-habits)}
+@media (max-width:700px) {
+  .progress-legend {margin-inline:12px}
+  .usage-chart {gap:3px;padding-inline:10px}
+  .usage-chart button {font-size:11px}
+  .activity-detail {padding-inline:13px}
+  .progress-day-columns {gap:12px}
 }
