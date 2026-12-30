@@ -200,3 +200,32 @@ dialog {background:#f8f6eb;color:var(--ink)}
     100% {transform:none}
   }
 }
+.progress-report {
+  background:linear-gradient(135deg,#123c32,#244d3c 70%,#345341);
+  color:#fff6df;overflow:hidden;
+}
+.progress-report .panel-head h2,.progress-report .progress-totals dd {color:#fff6df}
+.progress-report .panel-head p,.progress-report .progress-totals dt {color:#c4d6bf}
+.progress-report .progress-totals,.progress-report .progress-totals div {border-color:#728671}
+.usage-chart li {display:block;min-width:0}
+.usage-chart button {
+  width:100%;padding:6px 2px;border:1px solid transparent;border-radius:5px;background:transparent;
+  color:inherit;font:inherit;display:grid;grid-template-rows:auto clamp(76px,10vw,130px) auto;gap:6px;
+}
+.usage-chart button[aria-pressed=true] {border-color:#ffd591;background:#ffffff10}
+.usage-chart button:disabled {opacity:.5}
+.usage-chart .usage-track {
+  width:70%;margin:auto;height:100%;display:flex;align-items:end;border-radius:3px;overflow:hidden;
+  background:repeating-linear-gradient(0deg,#ffffff0a 0 1px,transparent 1px 25%),#ffffff10;
+}
+.usage-chart .usage-track i {background:linear-gradient(#d3dea5,#7ea57d)}
+.usage-chart button[aria-pressed=true] i {background:linear-gradient(#ffd796,#df885a)}
+.activity-detail {padding:14px 18px;background:#102e26;color:#fff6df}
+.activity-detail h3 {font:normal 22px var(--serif);margin:0}
+.activity-detail p,.activity-detail ul {margin:5px 0 0;font-size:13px;color:#d4e1cf}
+.activity-detail ul {list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px}
+.activity-detail li {overflow-wrap:anywhere}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .usage-chart button {transition:transform .15s,background .15s}
+  .usage-chart button:hover:not(:disabled) {transform:translateY(-3px);background:#ffffff16}
+}

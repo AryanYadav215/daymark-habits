@@ -21,6 +21,7 @@ const depthPreference = matchMedia("(hover: hover) and (pointer: fine) and (pref
 
 let today = dateKey();
 let selectedDay = null;
+let activityDay = null;
 let trainingSide = "front";
 let taskDraft = "";
 let state;
@@ -70,7 +71,7 @@ function render(keepFocus = false) {
     today: () => todayView(state, today, selectedDay ?? today, trainingSide),
     quick: () => quickView(state, today),
     week: () => weekView(state, today, offset),
-    progress: () => progressView(state, today, offset, { activitySync, browserSession }),
+    progress: () => progressView(state, today, offset, { activitySync, browserSession, activityDay }),
     goals: () => goalsView(state,today),
     settings: () => settingsView(state.demo, { account, service, registration, googleAvailable, emailAvailable, browserSession, syncText }),
   };
@@ -519,6 +520,7 @@ document.addEventListener("click", (event) => {
     "body-side": () => { trainingSide = key; render(true); },
     "record-remove": () => update({type:"record-remove", id, day:selectedDay ?? today}),
     "select-day": () => changeDay(key),
+    "activity-day": () => { activityDay = key; render(true); },
     "inspect-day": () => {
       changeDay(key);
       content.querySelector('.day-chip[aria-pressed="true"]')?.focus({ preventScroll: true });

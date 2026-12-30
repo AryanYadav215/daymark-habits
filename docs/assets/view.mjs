@@ -339,7 +339,7 @@ export function goalsView(state, today) {
     <p>${escape(dayEntry(state,key).letter || "What would you like your future self to remember?")}</p></section>`;
 }
 
-export function progressView(state, today, offset, {activitySync, browserSession} = {}) {
+export function progressView(state, today, offset, {activitySync, browserSession, activityDay} = {}) {
   const week = weekOf(today,offset);
   const {totals, lessons, sites} = summarizeUsage(state.siteUsage ?? [],week);
   const time = totals.reduce((sum,seconds) => sum + seconds,0);
@@ -347,6 +347,8 @@ export function progressView(state, today, offset, {activitySync, browserSession
   const habitCount = days.reduce((sum,day) => sum + dayProgress(state.habits,day).done,0);
   const pages = days.reduce((sum,day) => sum + dayEntry(state,day).reading,0);
   const max = Math.max(...totals,1);
+  const selected = days.includes(activityDay) ? activityDay : days.at(-1);
+  const daily = summarizeUsage(state.siteUsage ?? [], [selected]);
   return `<section class="panel progress-report" aria-labelledby="progress-title">
     <div class="panel-head">
       <div><h2 id="progress-title">Weekly activity</h2><p>${formatRange(week)}</p></div>
@@ -360,8 +362,13 @@ export function progressView(state, today, offset, {activitySync, browserSession
       <div><dt>Habit check-ins</dt><dd>${habitCount}</dd></div>
       <div><dt>Pages read</dt><dd>${pages}</dd></div></dl>
     <ul class="usage-chart" aria-label="Activity time by day">${totals.map((seconds,i) => `<li ${week[i] === today ? 'aria-current="date"' : ""}>
-      <span>${escape(duration(seconds))}</span><div><i style="--value:${seconds / max * 100}%"></i></div>
-      <strong>${WEEKDAYS[i][1]}</strong></li>`).join("")}</ul>
+      <button data-action="activity-day" data-key="${week[i]}" aria-controls="activity-detail"
+        aria-label="${formatDay(week[i])}, ${escape(duration(seconds))}" aria-pressed="${week[i] === selected}" ${week[i] > today ? "disabled" : ""}>
+        <span>${escape(duration(seconds))}</span><span class="usage-track"><i style="--value:${seconds / max * 100}%"></i></span>
+        <strong>${WEEKDAYS[i][1]}</strong></button></li>`).join("")}</ul>
+    <div class="activity-detail" id="activity-detail"><h3>${formatDay(selected)}</h3>
+      ${daily.sites.length ? `<ul>${daily.sites.map(row => `<li><span>${escape(row.site)}</span> <b>${escape(duration(row.seconds))}</b></li>`).join("")}</ul>`
+        : "<p>No site or app activity recorded.</p>"}</div>
   </section>
   <div class="progress-details">
     <section class="panel"><div class="panel-head"><h2>Time by service</h2></div>
