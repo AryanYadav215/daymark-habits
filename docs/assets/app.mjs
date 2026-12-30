@@ -14,6 +14,7 @@ const content = document.querySelector("#view");
 const editor = document.querySelector("#editor");
 const status = document.querySelector("#status");
 const footer = document.querySelector("#sidebar-footer");
+const depthPreference = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
 
 let today = dateKey();
 let selectedDay = null;
@@ -34,6 +35,7 @@ let offset = 0;
 let statusTimer;
 let dialogAction;
 let dialogTrigger;
+let depthFrame = 0;
 
 function route() {
   const name = location.hash.slice(1);
@@ -254,6 +256,24 @@ async function adjustMetric(id, direction) {
   if (saved) document.querySelector(`.metric.${id}`)?.classList.add("changed");
 }
 
+async function toggleHabit(id, day) {
+  let completed = false;
+  const saved = await update((current) => {
+    const habit = current.habits.find((item) => item.id === id);
+    if (habit && canLog(habit, day, dateKey())) {
+      completed = !habit.logs.includes(day);
+      return { type: "habit-check", id, day, done: completed };
+    }
+  });
+  if (saved && completed) {
+    const button = Array.from(content.querySelectorAll('.check[aria-pressed="true"]')).find(
+      (item) => item.dataset.id === id && item.dataset.key === day,
+    );
+    button?.classList.add("just-checked");
+    if ((selectedDay ?? today) === day) content.querySelector(".progress-disc")?.classList.add("progress-updated");
+  }
+}
+
 function editMetric(id) {
   const {label, unit, limit, step} = metrics[id];
   const key = selectedDay ?? today;
@@ -263,6 +283,26 @@ function editMetric(id) {
 
 document.addEventListener("input", (event) => {
   if (event.target.closest("#add-task")) taskDraft = event.target.value;
+});
+
+content.addEventListener("pointermove", (event) => {
+  const hero = event.target.closest("[data-parallax]");
+  if (!hero || !depthPreference.matches || event.pointerType === "touch") return;
+  window.cancelAnimationFrame(depthFrame);
+  depthFrame = window.requestAnimationFrame(() => {
+    if (!hero.isConnected) return;
+    const rect = hero.getBoundingClientRect();
+    hero.style.setProperty("--pointer-x", ((event.clientX - rect.left) / rect.width * 2 - 1).toFixed(3));
+    hero.style.setProperty("--pointer-y", ((event.clientY - rect.top) / rect.height * 2 - 1).toFixed(3));
+  });
+});
+
+content.addEventListener("pointerout", (event) => {
+  const hero = event.target.closest("[data-parallax]");
+  if (!hero || hero.contains(event.relatedTarget)) return;
+  window.cancelAnimationFrame(depthFrame);
+  hero.style.removeProperty("--pointer-x");
+  hero.style.removeProperty("--pointer-y");
 });
 
 document.addEventListener("submit", async (event) => {
@@ -296,6 +336,11 @@ document.addEventListener("click", (event) => {
     "day-prev": () => changeDay(shift(selectedDay ?? today, -1)),
     "day-next": () => changeDay(shift(selectedDay ?? today, 1)),
     "day-today": () => changeDay(today),
+    "jump-to-habits": () => {
+      const heading = content.querySelector("#habit-title");
+      heading?.scrollIntoView({ block: "center" });
+      heading?.focus({ preventScroll: true });
+    },
     "metric-up": () => adjustMetric(id, 1),
     "metric-down": () => adjustMetric(id, -1),
     "metric-edit": () => editMetric(id),
@@ -325,12 +370,7 @@ document.addEventListener("click", (event) => {
     "delete-goal": () => deleteItem("goal", id),
     "prev-week": () => { offset--; render(true); },
     "next-week": () => { offset++; render(true); },
-    toggle: () => update((current) => {
-      const habit = current.habits.find((item) => item.id === id);
-      if (habit && canLog(habit, key, dateKey())) {
-        return { type: "habit-check", id, day: key, done: !habit.logs.includes(key) };
-      }
-    }),
+    toggle: () => toggleHabit(id, key),
     fresh: () => confirmChange("Start fresh?", "This clears the sample workspace and any edits you made in it.",
       "Start fresh", () => update({ type: "workspace-restore", data: emptyState() }, "Your workspace is ready.")),
     export: exportBackup,

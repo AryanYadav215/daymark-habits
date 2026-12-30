@@ -113,6 +113,7 @@ function weeklyCard(habits, today, selectedDay) {
         return `<button class="chart-day ${key === today ? "is-today" : ""}" data-action="inspect-day" data-key="${key}" ${key > today ? "disabled" : ""}
           aria-pressed="${key === selectedDay}" title="${formatDay(key)} · ${done}/${total}"
           aria-label="View ${formatDay(key)}, ${key > today ? "upcoming" : `${done} of ${total} habits`}">
+          <span class="chart-value" aria-hidden="true">${done}/${total}</span>
           <span class="chart-track" aria-hidden="true"><span class="chart-fill" style="--value:${key > today ? 0 : percent}"></span></span>
           <span aria-hidden="true">${WEEKDAYS[index][1]}</span>
         </button>`;
@@ -169,6 +170,7 @@ function metricCard(id, entry) {
 function planner(entry) {
   const done = entry.tasks.filter((task) => task.done).length;
   return `<section class="panel planner"><div class="panel-head"><h2>Daily plan</h2><small>${done} / ${entry.tasks.length} done</small></div>
+    ${entry.tasks.length ? `<div class="plan-progress" aria-hidden="true"><span style="width:${done / entry.tasks.length * 100}%"></span></div>` : ""}
     <div class="tasks">${entry.tasks.length ? entry.tasks.map((task) => `<div class="task">
       <button data-action="task-toggle" data-id="${task.id}" aria-pressed="${task.done}"><span>${task.done ? icon("check") : ""}</span>${escape(task.text)}</button>
       <button class="remove-task" data-action="task-remove" data-id="${task.id}" aria-label="Remove ${escape(task.text)}">${icon("close")}</button>
@@ -200,21 +202,31 @@ export function todayView(state, today, selectedDay = today) {
   const length = (Date.UTC(year + 1, 0, 1) - start) / 86400000;
   const unscheduled = habits.filter((habit) => !due.includes(habit));
   return `
-    <div class="opening"><section class="almanac" aria-label="${formatDay(selectedDay)}">
+    <div class="opening"><section class="almanac" data-parallax aria-label="${formatDay(selectedDay)}">
       <div class="landscape" aria-hidden="true"></div>
-      <p class="almanac-weekday">${date.toLocaleDateString("en-US", {weekday:"long"})} <span>·</span> ${year}</p>
-      <h2>${date.toLocaleDateString("en-US", {month:"short", day:"numeric"})}</h2>
-      <div class="year"><div><span>Year progress</span><strong>${Math.round(ordinal / length * 100)}%</strong></div>
-      <progress max="${length}" value="${ordinal}" aria-label="Year progress"></progress>
-      <small>Day ${ordinal} of ${length}</small></div>
+      <div class="almanac-main">
+        <div class="almanac-date">
+          <p class="almanac-weekday">${date.toLocaleDateString("en-US", {weekday:"long"})} <span>·</span> ${year}</p>
+          <h2>${date.toLocaleDateString("en-US", {month:"short", day:"numeric"})}</h2>
+          <div class="year"><div><span>Year progress</span><strong>${Math.floor(ordinal / length * 100)}%</strong></div>
+          <progress max="${length}" value="${ordinal}" aria-label="Year progress"></progress>
+          <small>Day ${ordinal} of ${length}</small></div>
+        </div>
+        <div class="progress-stage">
+          <button class="progress-disc" type="button" data-action="jump-to-habits" style="--progress:${percent}%"
+            aria-label="${done} of ${total} habits complete. Jump to habit check-in.">
+            <span><strong>${percent}%</strong><small>${done} / ${total} habits</small></span>
+          </button>
+        </div>
+      </div>
       ${dayStrip(habits, today, selectedDay)}
     </section>${planner(entry)}</div>
     <div class="metrics">${Object.keys(metrics).map((id) => metricCard(id, entry)).join("")}</div>
     <div class="dashboard">
       <div class="stack">
         <section class="panel" aria-labelledby="habit-title">
-          <div class="panel-head"><div><h2 id="habit-title">Habit check-in</h2>
-          <p>${done} of ${total} complete</p></div><span class="mini-ring" style="--progress:${percent}%">${percent}%</span></div>
+          <div class="panel-head"><div><h2 id="habit-title" tabindex="-1">Habit check-in</h2>
+          <p>${done} of ${total} complete</p></div></div>
           ${due.length ? `<div class="habit-list">${due.map((habit) => habitRow(habit, selectedDay, goals)).join("")}</div>`
             : '<p class="empty">No habits scheduled for this day. <button class="text-button" data-action="edit-habit">Add a habit</button></p>'}
           ${unscheduled.length ? '<p class="empty"><a class="text-button" href="#week">See all habits in your week</a></p>' : ""}
