@@ -334,6 +334,37 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(self.api("account/delete", {"account": second, "password": PASSWORD}, cookie=session)[0], 200)
         self.assertEqual(self.api("login", credentials)[2]["account"]["id"], first)
 
+    def test_password_signup_syncs_without_claiming_email_ownership(self):
+        self.app = create_app(self.path, ORIGIN, password_signup=True)
+        status = self.api("status")[2]
+        self.assertTrue(status["registration"])
+        self.assertTrue(status["passwordSignup"])
+        self.assertFalse(status["email"])
+        self.assertFalse(status["google"])
+        body = {"email": "First@Example.test", "username": "SameName", "password": PASSWORD, "workspace": WORKSPACE}
+        self.assertEqual(self.api("register", {**body, "email": "no-email"})[0], 400)
+        code, headers, result = self.api("register", body)
+        self.assertEqual(code, 200)
+        account = result["account"]["id"]
+        first = headers["Set-Cookie"].split(";")[0]
+        profile = self.api("status", cookie=first)[2]["account"]
+        self.assertEqual(profile["email"], "first@example.test")
+        self.assertFalse(profile["emailVerified"])
+        self.assertEqual(self.api("register", {**body, "email": "FIRST@example.test"})[0], 409)
+        self.assertEqual(self.api("register", {**body, "email": "second@example.test"})[0], 200)
+
+        _, headers, result = self.api("login", {"identifier": "first@example.test", "password": PASSWORD})
+        self.assertEqual(result["account"]["id"], account)
+        second = headers["Set-Cookie"].split(";")[0]
+        self.assertEqual(self.api("sync", {"account": account, "batch": [drink()]}, cookie=first)[0], 200)
+        snapshot = self.api("sync", {"account": account, "batch": []}, cookie=second)[2]["snapshot"]
+        self.assertEqual(snapshot["journal"][DAY]["water"], 4)
+
+        self.app = create_app(self.path, ORIGIN, email_delivery=self.deliver)
+        proof = self.email_proof("first@example.test", account, first)
+        self.assertEqual(self.api("account/email", {"account": account, **proof}, cookie=first)[0], 200)
+        self.assertTrue(self.api("status", cookie=first)[2]["account"]["emailVerified"])
+
     def test_legacy_database_keeps_its_login_and_can_add_an_email(self):
         self.path = self.path.with_name("legacy.sqlite")
         account = str(uuid4())

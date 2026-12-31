@@ -26,7 +26,7 @@ To publish from a GitHub fork, enable Pages under **Settings → Pages**, select
 
 The GitHub Pages build and static ZIP run in device-only mode. To use one account on different devices, run the Daymark sync server, then open that server’s URL on each device and sign in. The web app and API are served from the same URL.
 
-- **Try locally:** run `python -m server` (or `py -3 -m server` on Windows) with Python 3.11 or newer. Open [localhost:4173](http://localhost:4173/#settings). Configure email delivery below to create a sync account.
+- **Try locally:** run `python -m server` (or `py -3 -m server` on Windows) with Python 3.11 or newer. Open [localhost:4173](http://localhost:4173/#settings). Configure an email signup mode below to create a sync account.
 - **Host it:** point your WSGI host at `server/wsgi.py` or deploy the included Dockerfile. Set `DAYMARK_ORIGIN` to the exact public HTTPS origin and keep `DAYMARK_DB` on persistent storage. Docker serves port `4173` and expects a persistent volume at `/app/data`. Set `DAYMARK_REGISTRATION=closed` to close sign-ups after creating accounts.
 - **Move an existing workspace:** export a backup from GitHub Pages, then restore it while signed in on your sync server. When creating an account on the same Daymark server, you can also choose to copy that browser’s existing workspace.
 - **Phone and tablet:** open the server URL in Safari on iPhone/iPad or in your Android browser and add Daymark to the home screen. Sign in from the installed app. Entries made offline sync once the app is open and online again.
@@ -36,9 +36,11 @@ Daymark uses IndexedDB for the local workspace and queues account edits until th
 
 ### Enable email sign-in
 
-Set `DAYMARK_SMTP_USER` to a sender mailbox address and `DAYMARK_SMTP_PASSWORD` to its SMTP credential in the server's private configuration. Daymark defaults to `smtp.gmail.com` over TLS on port 465. Other TLS relays can use `DAYMARK_SMTP_HOST` and `DAYMARK_SMTP_PORT`. For Gmail, use a dedicated sender mailbox with two-step verification and a [Google app password](https://support.google.com/accounts/answer/185833). Reload the server to enable confirmation-code delivery.
+Set `DAYMARK_EMAIL_SIGNUP=password` to let people sign up with an email, username, and password without sending email. Addresses created this way are unverified and cannot be used as proof of identity. Set `DAYMARK_REGISTRATION=closed` to turn off new accounts.
 
-Each verified email belongs to one account. Daymark compares email addresses without regard to case and keeps dots and plus tags as entered. Usernames are display names and may repeat. Existing users can still sign in with their original username and can add a verified email in **Settings → Add sign-in email**. Daymark currently has no email-based password reset. Save your sign-in details and keep a JSON backup.
+For verified signup, leave `DAYMARK_EMAIL_SIGNUP` unset and set `DAYMARK_SMTP_USER` to a sender mailbox address and `DAYMARK_SMTP_PASSWORD` to its SMTP credential in the server's private configuration. Daymark defaults to `smtp.gmail.com` over TLS on port 465. Other TLS relays can use `DAYMARK_SMTP_HOST` and `DAYMARK_SMTP_PORT`. For Gmail, use a dedicated sender mailbox with two-step verification and a [Google app password](https://support.google.com/accounts/answer/185833). Reload the server to enable confirmation-code delivery.
+
+Each sign-in email belongs to one account. Daymark compares email addresses without regard to case and keeps dots and plus tags as entered. Usernames are display names and may repeat. Existing users can still sign in with their original username. If email delivery is configured, users can add or verify an email in Settings. Daymark currently has no email-based password reset. Save your sign-in details and keep a JSON backup.
 
 ### Enable Sign in with Google
 

@@ -31,6 +31,7 @@ let service = "checking";
 let registration = true;
 let googleAvailable = false;
 let emailAvailable = false;
+let passwordSignup = false;
 let browserSession = false;
 let activitySync = false;
 let syncText = "";
@@ -102,7 +103,7 @@ function render(keepFocus = false) {
     week: () => weekView(state, today, offset),
     progress: () => progressView(state, today, offset, { activitySync, browserSession, activityDay }),
     goals: () => goalsView(state,today),
-    settings: () => settingsView(state.demo, { account, service, registration, googleAvailable, emailAvailable, browserSession, syncText }),
+    settings: () => settingsView(state.demo, { account, service, registration, googleAvailable, emailAvailable, passwordSignup, browserSession, syncText }),
   };
   content.innerHTML = pages[view]();
   updateLight();
@@ -600,7 +601,7 @@ document.addEventListener("click", (event) => {
       return task && { type: "task-done", id, day, done: !task.done };
     }),
     "task-remove": () => update({ type: "task-remove", id, day: key ?? selectedDay ?? today }),
-    "sign-up": () => emailDialog(true),
+    "sign-up": () => passwordSignup ? passwordSignupDialog() : emailDialog(true),
     "sign-in": signInDialog,
     "sign-out": signOut,
     "add-email": () => emailDialog(false),
@@ -687,6 +688,7 @@ async function discoverSync() {
     registration = status.registration;
     googleAvailable = status.google === true;
     emailAvailable = status.email === true;
+    passwordSignup = status.passwordSignup === true;
     browserSession = Boolean(status.account);
     activitySync = status.activitySync === true;
     if (status.account) {
@@ -769,8 +771,34 @@ function signInDialog() {
   });
 }
 
+async function registerAccount(data, credentials) {
+  const { account: profile } = await api("register", {
+    ...credentials, password: data.get("password"), username: data.get("username"),
+    workspace: data.has("copy") ? state : undefined,
+  });
+  await completeSignIn(profile);
+}
+
+function passwordSignupDialog() {
+  showDialog("Create account", `
+    <label class="field">Email<input type="email" name="email" autocomplete="email" maxlength="254" required autofocus></label>
+    <label class="field">Username<input name="username" maxlength="32" required></label>
+    <label class="field">Password<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+    <p>Sign in with your email and password. Save your password. Daymark doesn’t send password reset emails.</p>
+    <label><input type="checkbox" name="copy"> Copy this device’s current workspace</label>
+    ${dialogButtons("Create account")}`, async (data) => {
+    try {
+      await registerAccount(data, { email: data.get("email") });
+      return true;
+    } catch (error) {
+      showError(error.message);
+      return false;
+    }
+  });
+}
+
 function emailDialog(create) {
-  const title = create ? "Create account" : "Add sign-in email";
+  const title = create ? "Create account" : account?.email ? "Verify sign-in email" : "Add sign-in email";
   const active = account?.id;
   const sendCode = async (data) => {
     try {
@@ -782,7 +810,7 @@ function emailDialog(create) {
     }
     return false;
   };
-  showDialog(title, `<label class="field">Email<input type="email" name="email" autocomplete="email" maxlength="254" required autofocus></label>
+  showDialog(title, `<label class="field">Email<input type="email" name="email" autocomplete="email" maxlength="254" value="${escape(create ? "" : account?.email ?? "")}" required autofocus></label>
     ${dialogButtons("Send confirmation code")}`, sendCode);
 }
 
@@ -794,15 +822,14 @@ function confirmEmail(title, create, active, email, challenge) {
     <label class="field">Password<input type="password" name="password" autocomplete="${create ? "new-password" : "current-password"}" minlength="12" maxlength="128" required></label>
     ${create ? '<label><input type="checkbox" name="copy"> Copy this device’s current workspace</label>' : ""}
     ${dialogButtons(title, `<button class="button ghost" type="button" data-action="${create ? "sign-up" : "add-email"}">Start over</button>`)}`, async (data) => {
-    const proof = { challenge, code: data.get("code"), password: data.get("password") };
+    const proof = { challenge, code: data.get("code") };
     try {
       if (create) {
-        const result = await api("register", { ...proof, username: data.get("username"), workspace: data.has("copy") ? state : undefined });
-        await completeSignIn(result.account);
+        await registerAccount(data, proof);
       } else {
-        await api("account/email", { ...proof, account: active });
+        await api("account/email", { ...proof, password: data.get("password"), account: active });
         await discoverSync();
-        notice("Email added. You can now use it to sign in.");
+        notice("Email verified. You can use it to sign in.");
       }
       return true;
     } catch (error) {

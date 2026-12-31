@@ -85,6 +85,7 @@ def settings():
         "origin": origin,
         "behind_proxy": os.environ.get("DAYMARK_PROXY") == "1",
         "registration": os.environ.get("DAYMARK_REGISTRATION") != "closed",
+        "password_signup": os.environ.get("DAYMARK_EMAIL_SIGNUP") == "password",
         "wal": os.environ.get("DAYMARK_SQLITE_WAL") != "0",
         "google": GoogleLogin(origin, client_id, secret) if client_id and secret else None,
         "email_delivery": EmailDelivery(os.environ.get("DAYMARK_SMTP_HOST", "smtp.gmail.com"),
@@ -192,7 +193,8 @@ def verify_email_result(result):
         raise HttpError(409, "This email is already attached to a Daymark account.")
 
 
-def create_app(path, origin, behind_proxy=False, registration=True, wal=True, google=None, email_delivery=None):
+def create_app(path, origin, behind_proxy=False, registration=True, wal=True, google=None, email_delivery=None,
+               password_signup=False):
     origin = checked_origin(origin)
     secure = origin.startswith("https:")
     security_headers = SECURITY_HEADERS + ([("Strict-Transport-Security", "max-age=31536000")] if secure else [])
@@ -292,12 +294,12 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
         body = payload(environ)
         purpose = body.get("purpose")
         if purpose == "register":
-            if not registration or account:
+            if not registration or account or password_signup:
                 raise HttpError(403, "New account registration is unavailable.")
         elif purpose == "link":
             if not account or account["id"] != body.get("account"):
                 raise HttpError(401, "Sign in again first.")
-            if db.email_for(account["id"]) or not db.google_options(account["id"])["passwordEnabled"]:
+            if db.email_profile(account["id"])["emailVerified"] or not db.google_options(account["id"])["passwordEnabled"]:
                 raise HttpError(409, "This account cannot add an email address here.")
         else:
             raise HttpError(400, "Invalid email verification request.")
@@ -323,8 +325,10 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
         creating = endpoint == "register"
         if creating and not registration:
             raise HttpError(403, "Account registration is closed.")
-        if creating and (not email_delivery or kind != "browser" or account):
-            raise HttpError(403, "Email registration is unavailable. Open Daymark and start with a confirmation code.")
+        if creating and (not (email_delivery or password_signup) or kind != "browser" or account):
+            raise HttpError(403, "Email registration is unavailable.")
+        if creating and password_signup:
+            rate.check("password-signup:" + ip, 5)
         body = payload(environ, MAX_BYTES if creating else 4096)
         password = password_text(body.get("password"))
         if creating:
@@ -332,10 +336,18 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
             username = name.strip() if isinstance(name, str) else ""
             if not USERNAME.fullmatch(username.lower()) or not username.isascii():
                 raise HttpError(400, "Choose a username of 3–32 letters, numbers, dots, underscores or hyphens.")
-            challenge, code = email_proof(body)
+            email = None
+            proof = None
+            if password_signup:
+                email = email_address(body.get("email"))
+                if not email:
+                    raise HttpError(400, "Enter a valid email address.")
+                email = email.lower()
+            else:
+                proof = email_proof(body)
             try:
                 seed = validate(body["workspace"]) if "workspace" in body else empty_workspace()
-                signed_in, result = db.register(username, password, seed, challenge, code)
+                signed_in, result = db.register(username, password, seed, email=email, proof=proof)
             except InvalidWorkspace as error:
                 raise HttpError(400, "Invalid starting workspace.") from error
             verify_email_result(result)
@@ -418,11 +430,12 @@ def create_app(path, origin, behind_proxy=False, registration=True, wal=True, go
         account = db.session(token, kind) if token else None
 
         if method == "GET" and endpoint == "status":
-            profile = ({"id": account["id"], "username": account["username"], "email": db.email_for(account["id"]),
+            profile = ({"id": account["id"], "username": account["username"], **db.email_profile(account["id"]),
                         **db.google_options(account["id"])}
                        if account and kind == "browser" else None)
-            return json_response(200, {"version": 1, "registration": registration and bool(google or email_delivery), "account": profile,
-                                       "google": bool(google), "email": bool(email_delivery), "activitySync": True})
+            return json_response(200, {"version": 1, "registration": registration and bool(google or email_delivery or password_signup),
+                                       "account": profile, "google": bool(google), "email": bool(email_delivery),
+                                       "passwordSignup": registration and password_signup, "activitySync": True})
         if method == "POST" and endpoint == "email/start":
             return start_email(environ, db, kind, account, ip)
         if method == "POST" and endpoint == "google/start":

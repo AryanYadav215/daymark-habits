@@ -56,7 +56,8 @@ SCHEMA = """
       expires INTEGER NOT NULL
     ) STRICT;
     CREATE TABLE IF NOT EXISTS account_emails (
-      email TEXT PRIMARY KEY, account_id TEXT UNIQUE NOT NULL REFERENCES accounts(id) ON DELETE CASCADE
+      email TEXT PRIMARY KEY, account_id TEXT UNIQUE NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+      verified INTEGER NOT NULL DEFAULT 1
     ) STRICT;
     CREATE TABLE IF NOT EXISTS email_codes (
       challenge_hash TEXT PRIMARY KEY, code_hash TEXT NOT NULL, email TEXT NOT NULL,
@@ -106,6 +107,8 @@ def initialize(path, wal=True):
         with Store(connection).transaction():
             if not any(column["name"] == "display_name" for column in connection.execute("PRAGMA table_info(accounts)")):
                 connection.execute("ALTER TABLE accounts ADD COLUMN display_name TEXT")
+            if not any(column["name"] == "verified" for column in connection.execute("PRAGMA table_info(account_emails)")):
+                connection.execute("ALTER TABLE account_emails ADD COLUMN verified INTEGER NOT NULL DEFAULT 1")
 
 
 class Store:
@@ -143,29 +146,39 @@ class Store:
             return row["email"]
         return None
 
-    def email_for(self, account):
-        row = self.db.execute("SELECT email FROM account_emails WHERE account_id = ?", (account,)).fetchone()
-        return row["email"] if row else None
+    def email_profile(self, account):
+        row = self.db.execute("SELECT email, verified FROM account_emails WHERE account_id = ?", (account,)).fetchone()
+        return {"email": row["email"] if row else None, "emailVerified": bool(row and row["verified"])}
 
-    def add_email(self, account, email):
-        return bool(self.db.execute("INSERT INTO account_emails VALUES (?, ?) ON CONFLICT DO NOTHING",
-                                    (email, account)).rowcount)
+    def add_email(self, account, email, verified=True):
+        return bool(self.db.execute(
+            "INSERT INTO account_emails (email, account_id, verified) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+            (email, account, int(verified)),
+        ).rowcount)
 
     def attach_email(self, account, challenge, code):
         with self.transaction():
             email = self.confirm_email(challenge, code, "link", account)
             if not email:
                 return "invalid-code"
-            return "linked" if self.add_email(account, email) else "email-in-use"
+            current = self.email_profile(account)
+            if not current["email"]:
+                return "linked" if self.add_email(account, email) else "email-in-use"
+            changed = self.db.execute(
+                "UPDATE OR IGNORE account_emails SET email = ?, verified = 1 WHERE account_id = ? AND verified = 0",
+                (email, account),
+            ).rowcount
+            return "linked" if changed else "email-in-use"
 
-    def register(self, username, password, workspace, challenge, code):
+    def register(self, username, password, workspace, *, email=None, proof=None):
         salt = token_bytes(16)
         hashed = password_hash(password, salt)
         key = str(uuid4())
         saved = encode({**workspace, "demo": False})
         require(len(saved) <= 8_000_000)
         with self.transaction():
-            email = self.confirm_email(challenge, code, "register")
+            if proof:
+                email = self.confirm_email(*proof, "register")
             if not email:
                 return None, "invalid-code"
             if self.db.execute("SELECT 1 FROM account_emails WHERE email = ?", (email,)).fetchone():
@@ -175,7 +188,7 @@ class Store:
                    VALUES (?, ?, ?, ?, ?, ?)""",
                 (key, "email:" + key, username, salt, hashed, saved.decode()),
             )
-            self.add_email(key, email)
+            self.add_email(key, email, verified=bool(proof))
             return {"id": key, "username": username}, None
 
     def password_matches(self, row, password):
@@ -276,7 +289,9 @@ class Store:
                 "INSERT INTO google_identities VALUES (?, ?, 0) ON CONFLICT DO NOTHING", (subject, account),
             )
             if result.rowcount and email:
-                self.add_email(account, email)
+                if not self.add_email(account, email):
+                    self.db.execute("UPDATE account_emails SET verified = 1 WHERE account_id = ? AND email = ?",
+                                    (account, email))
             return bool(result.rowcount)
 
     def delete_account(self, account):

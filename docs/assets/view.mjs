@@ -433,7 +433,7 @@ export function progressView(state, today, offset, {activitySync, browserSession
   </div>`;
 }
 
-export function settingsView(demo, { account, service, registration, googleAvailable, emailAvailable, browserSession, syncText }) {
+export function settingsView(demo, { account, service, registration, googleAvailable, emailAvailable, passwordSignup, browserSession, syncText }) {
   const googleSignIn = googleAvailable ? '<button class="google-button" type="button" data-action="google-sign-in"><img src="./assets/google-sign-in.png" width="180" height="40" alt="Sign in with Google"></button>' : "";
   return `<section class="panel settings" aria-labelledby="settings-title">
     <div class="panel-head"><h2 id="settings-title">Your workspace</h2></div>
@@ -444,7 +444,8 @@ export function settingsView(demo, { account, service, registration, googleAvail
           <button class="button ghost" data-action="sign-in">Sign in again</button>
           <button class="button ghost" data-action="sign-out">Sign out</button>
           ${browserSession && googleAvailable && !account.googleLinked ? '<button class="button ghost" data-action="google-link">Link Google</button>' : ""}
-          ${browserSession && emailAvailable && !account.email && account.passwordEnabled ? '<button class="button ghost" data-action="add-email">Add sign-in email</button>' : ""}
+          ${browserSession && emailAvailable && (!account.email || account.emailVerified === false) && account.passwordEnabled
+            ? `<button class="button ghost" data-action="add-email">${account.email ? "Verify sign-in email" : "Add sign-in email"}</button>` : ""}
           ${!browserSession && account.googleLinked ? googleSignIn : ""}
         </div>
         ${browserSession && account.email ? `<p>Email · ${escape(account.email)}</p>` : ""}
@@ -453,7 +454,7 @@ export function settingsView(demo, { account, service, registration, googleAvail
           ? "Use the same account on your phone, tablet, computer, or watch."
           : "New accounts are currently unavailable. You can keep a journal on this device or sign in to an existing account."}</p>
         <div class="row-actions">
-          ${registration && emailAvailable ? '<button class="button primary" data-action="sign-up">Create account</button>' : ""}
+          ${registration && (emailAvailable || passwordSignup) ? '<button class="button primary" data-action="sign-up">Create account</button>' : ""}
           <button class="button ghost" data-action="sign-in">Sign in</button>
           ${googleSignIn}
         </div>` : `<p>${service === "checking" ? "Checking availability…" : service === "static" ? "Cloud accounts are available on a Daymark sync server." : "Connect to your sync server to sign in."}</p>`}
