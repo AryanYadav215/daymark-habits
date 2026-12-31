@@ -1,5 +1,5 @@
 const prefix = `daymark:${self.registration.scope}:`;
-const cacheName = `${prefix}v21`;
+const cacheName = `${prefix}v22`;
 const shell = new URL("./index.html", self.registration.scope).href;
 const paths = ["./index.html", "./manifest.webmanifest", "./assets/styles.css", "./assets/app.mjs",
   "./assets/model.mjs", "./assets/storage.mjs", "./assets/view.mjs", "./assets/mark.svg",

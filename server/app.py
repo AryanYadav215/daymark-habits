@@ -145,6 +145,8 @@ def edits(value):
 def static_file(route, method):
     if method not in ("GET", "HEAD"):
         raise HttpError(405, "Method unavailable.")
+    if route == "/downloads/daymark-android-1.1.1.apk":
+        return 302, [("Location", "/android.html"), ("Cache-Control", "no-cache")], b""
     asset = (WEB_ROOT / (route.lstrip("/") or "index.html")).resolve()
     if not asset.is_relative_to(WEB_ROOT) or asset.suffix not in MIME or not asset.is_file():
         raise HttpError(404, "Page not found.")
